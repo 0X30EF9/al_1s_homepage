@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="AL-1S — 机器人与嵌入式系统工程师" />
+  <title>AL-1S · 机器人嵌入式工程师</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #0a0e17;
+      --bg-panel: #111827;
+      --bg-card: #1a2332;
+      --border: #2a3548;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent: #00d4aa;
+      --accent-dim: #00a884;
+      --accent-glow: rgba(0, 212, 170, 0.15);
+      --mono: 'JetBrains Mono', monospace;
+      --sans: 'Noto Sans SC', 'Segoe UI', sans-serif;
+    }
+
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg-deep);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0, 212, 170, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 212, 170, 0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    a:hover {
+      color: #5eead4;
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 2rem;
+      align-items: center;
+      padding: 2.5rem 0 3rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .avatar-wrap {
+      position: relative;
+    }
+
+    .avatar {
+      width: 120px;
+      height: 120px;
+      border-radius: 8px;
+      object-fit: cover;
+      display: block;
+      border: 2px solid var(--border);
+    }
+
+    .avatar-wrap::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      opacity: 0.4;
+    }
+
+    .hero-text h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin-bottom: 0.35rem;
+    }
+
+    .hero-text .tagline {
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      color: var(--accent);
+      margin-bottom: 0.75rem;
+    }
+
+    .hero-text .tagline::before {
+      content: '// ';
+      color: var(--text-muted);
+    }
+
+    .hero-text .bio {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      max-width: 520px;
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.25rem;
+      margin-top: 1rem;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+    }
+
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--text-muted);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1.5rem;
+      padding: 1.25rem 0;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 2rem;
+    }
+
+    nav a {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      padding: 0.25rem 0;
+      border-bottom: 1px solid transparent;
+    }
+
+    nav a:hover {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    section {
+      margin-bottom: 3rem;
+    }
+
+    .section-label {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      margin-bottom: 0.5rem;
+    }
+
+    .section-label::before {
+      content: '>';
+      margin-right: 0.4rem;
+      color: var(--text-muted);
+    }
+
+    h2 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-bottom: 1.25rem;
+      color: var(--text);
+    }
+
+    .about-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+    }
+
+    .about-card p {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    .about-card p + p {
+      margin-top: 0.75rem;
+    }
+
+    .skill-groups {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .skill-group {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+    }
+
+    .skill-group h3 {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.85rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .skill-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+
+    .skill-tag {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 0.35rem 0.75rem;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+    }
+
+    .projects {
+      display: grid;
+      gap: 1rem;
+    }
+
+    .project-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+      transition: border-color 0.2s;
+    }
+
+    .project-card:hover {
+      border-color: var(--accent-dim);
+    }
+
+    .project-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.6rem;
+    }
+
+    .project-title {
+      font-weight: 600;
+      font-size: 1rem;
+    }
+
+    .project-meta {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .project-desc {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .project-tech {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .project-tech span {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--accent);
+      padding: 0.2rem 0.5rem;
+      border: 1px solid rgba(0, 212, 170, 0.3);
+      border-radius: 3px;
+    }
+
+    .contact-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .contact-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.65rem 1.1rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: var(--text);
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .contact-link:hover {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+      color: var(--accent);
+    }
+
+    .contact-link .icon {
+      font-size: 1rem;
+      line-height: 1;
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 600px) {
+      .hero {
+        grid-template-columns: 1fr;
+        text-align: center;
+        justify-items: center;
+      }
+
+      .hero-text .bio {
+        max-width: 100%;
+      }
+
+      .status-bar,
+      nav {
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <div class="avatar-wrap">
+        <img src="avatar.jpg" alt="AL-1S 头像" class="avatar" />
+      </div>
+      <div class="hero-text">
+        <h1>AL-1S</h1>
+        <p class="tagline">Robotics &amp; Embedded Systems Engineer</p>
+        <p class="bio">
+          专注机器人运动控制、嵌入式固件与传感器融合。从 MCU 裸机到 ROS2 导航栈，享受把算法跑在真实硬件上的成就感。
+        </p>
+        <div class="status-bar">
+          <span class="status-item"><span class="status-dot"></span>系统在线</span>
+          <span class="status-item">STM32 / ESP32</span>
+          <span class="status-item">ROS2 / Linux</span>
+        </div>
+      </div>
+    </header>
+
+    <nav>
+      <a href="#about">关于</a>
+      <a href="#skills">技能栈</a>
+      <a href="#projects">项目</a>
+      <a href="#contact">联系</a>
+    </nav>
+
+    <section id="about">
+      <div class="section-label">01 / about</div>
+      <h2>关于我</h2>
+      <div class="about-card">
+        <p>
+          我是 AL-1S，机器人与嵌入式系统工程师。日常工作围绕移动机器人平台：底层驱动、实时控制回路、多传感器标定与融合，以及上位机通信与调试工具链。
+        </p>
+        <p>
+          相信好的嵌入式代码应当可测、可维护、可部署——无论是在 RTOS 任务里跑 PID，还是在 Jetson 上跑 SLAM。业余时间折腾机械臂逆解、自研 PCB 与固件 OTA。
+        </p>
+      </div>
+    </section>
+
+    <section id="skills">
+      <div class="section-label">02 / skills</div>
+      <h2>技能栈</h2>
+      <div class="skill-groups">
+        <div class="skill-group">
+          <h3>嵌入式 / MCU</h3>
+          <div class="skill-tags">
+            <span class="skill-tag">C / C++</span>
+            <span class="skill-tag">STM32</span>
+            <span class="skill-tag">ESP32</span>
+            <span class="skill-tag">FreeRTOS</span>
+            <span class="skill-tag">裸机 / HAL</span>
+            <span class="skill-tag">Bootloader / OTA</span>
+          </div>
+        </div>
+        <div class="skill-group">
+          <h3>机器人 / 控制</h3>
+          <div class="skill-tags">
+            <span class="skill-tag">ROS2</span>
+            <span class="skill-tag">运动学 / 动力学</span>
+            <span class="skill-tag">PID / MPC</span>
+            <span class="skill-tag">SLAM / Nav2</span>
+            <span class="skill-tag">激光雷达 / IMU</span>
+            <span class="skill-tag">CAN / UART / SPI / I2C</span>
+          </div>
+        </div>
+        <div class="skill-group">
+          <h3>工具链 / 平台</h3>
+          <div class="skill-tags">
+            <span class="skill-tag">Linux 嵌入式</span>
+            <span class="skill-tag">Gazebo / RViz</span>
+            <span class="skill-tag">OpenCV / PCL</span>
+            <span class="skill-tag">CMake / Cross-compile</span>
+            <span class="skill-tag">Python 原型 / 标定</span>
+            <span class="skill-tag">Git / CI</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="projects">
+      <div class="section-label">03 / projects</div>
+      <h2>项目经验</h2>
+      <div class="projects">
+        <article class="project-card">
+          <div class="project-header">
+            <span class="project-title">差速移动机器人导航平台</span>
+            <span class="project-meta">2024 — 至今</span>
+          </div>
+          <p class="project-desc">
+            基于 ROS2 Humble 的全栈移动机器人：STM32 底层电机驱动与里程计上报，Jetson 端运行 Cartographer 建图与 Nav2 自主导航，支持多线激光雷达与 IMU 融合。
+          </p>
+          <div class="project-tech">
+            <span>ROS2</span>
+            <span>STM32F4</span>
+            <span>Nav2</span>
+            <span>LiDAR</span>
+            <span>Jetson</span>
+          </div>
+        </article>
+        <article class="project-card">
+          <div class="project-header">
+            <span class="project-title">机械臂关节伺服控制器</span>
+            <span class="project-meta">2023</span>
+          </div>
+          <p class="project-desc">
+            6 自由度机械臂关节级伺服：FPGA + STM32 协处理架构，1 kHz 电流环与 500 Hz 位置环，CAN 总线级联多轴同步，支持 Modbus RTU 上位机调试。
+          </p>
+          <div class="project-tech">
+            <span>STM32</span>
+            <span>CAN 总线</span>
+            <span>FOC 电机驱动</span>
+            <span>编码器反馈</span>
+            <span>Modbus RTU</span>
+          </div>
+        </article>
+        <article class="project-card">
+          <div class="project-header">
+            <span class="project-title">多传感器融合定位模块</span>
+            <span class="project-meta">2023</span>
+          </div>
+          <p class="project-desc">
+            自研 ESP32 采集节点，通过 EKF 融合 IMU 与编码器数据，输出 100 Hz 位姿估计；配套 Python 标定工具与串口调试协议。
+          </p>
+          <div class="project-tech">
+            <span>ESP32</span>
+            <span>卡尔曼滤波</span>
+            <span>UART 协议</span>
+            <span>Python 标定</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="contact">
+      <div class="section-label">04 / contact</div>
+      <h2>联系方式</h2>
+      <div class="contact-links">
+        <a class="contact-link" href="mailto:2813386397@qq.com">
+          <span class="icon">✉</span>
+          <span>2813386397@qq.com</span>
+        </a>
+        <a class="contact-link" href="https://github.com/0X30EF9" target="_blank" rel="noopener">
+          <span class="icon">⌘</span>
+          <span>GitHub</span>
+        </a>
+        <a class="contact-link" href="resume.pdf" target="_blank" rel="noopener">
+          <span class="icon">📄</span>
+          <span>下载简历</span>
+        </a>
+      </div>
+    </section>
+
+    <footer>
+      AL-1S · Built with bare metal &amp; curiosity
+    </footer>
+  </div>
+</body>
+</html>
