@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/styles/tank-game.css" />
   <style>
     :root {
       --bg-deep: #070b12;
@@ -1072,11 +1073,60 @@
     <span class="cursor-corner"></span>
     <span class="cursor-corner"></span>
   </div>
+
+  <aside class="tank-game" id="tank-game" aria-label="坦克大战8964 小游戏">
+    <button class="tank-game-toggle" type="button" aria-expanded="false" aria-controls="tank-game-panel">
+      <span class="tank-game-toggle-icon" aria-hidden="true">▣</span>
+      <span class="tank-game-toggle-label">坦克大战8964</span>
+    </button>
+    <div class="tank-game-panel" id="tank-game-panel" inert>
+      <header class="tank-game-header">
+        <div class="tank-game-heading">
+          <span class="tank-game-kicker">SIDE MISSION // 8964</span>
+          <h2 class="tank-game-title">《坦克大战8964》</h2>
+        </div>
+        <button class="tank-game-close" type="button" aria-label="关闭小游戏">×</button>
+      </header>
+      <div class="tank-game-hud" aria-live="polite">
+        <div class="tank-game-stat">
+          <span class="tank-game-stat-label">SCORE</span>
+          <span class="tank-game-stat-value" data-game-score>00000</span>
+        </div>
+        <div class="tank-game-stat">
+          <span class="tank-game-stat-label">LIVES</span>
+          <span class="tank-game-stat-value" data-game-lives>03</span>
+        </div>
+        <div class="tank-game-stat">
+          <span class="tank-game-stat-label">WAVE</span>
+          <span class="tank-game-stat-value" data-game-wave>01</span>
+        </div>
+      </div>
+      <div class="tank-game-stage">
+        <canvas class="tank-game-canvas" width="320" height="400" data-background="./assets/images/images.jpeg" tabindex="0" aria-label="坦克大战游戏区域，使用方向键或 WASD 移动，空格键射击"></canvas>
+        <p class="tank-game-status" data-game-status>打开侧边任务，点击开始游戏。</p>
+      </div>
+      <div class="tank-game-actions">
+        <button class="tank-game-button primary" type="button" data-game-start>开始游戏</button>
+        <button class="tank-game-button" type="button" data-game-reset>重新部署</button>
+      </div>
+      <div class="tank-game-touch-controls" aria-label="触屏游戏控制">
+        <div class="tank-game-dpad">
+          <button class="tank-game-control" type="button" data-control="up" aria-label="向上移动">▲</button>
+          <button class="tank-game-control" type="button" data-control="left" aria-label="向左移动">◀</button>
+          <button class="tank-game-control" type="button" data-control="right" aria-label="向右移动">▶</button>
+          <button class="tank-game-control" type="button" data-control="down" aria-label="向下移动">▼</button>
+        </div>
+        <button class="tank-game-control tank-game-fire" type="button" data-control="fire">FIRE</button>
+      </div>
+      <p class="tank-game-help">WASD / 方向键：移动　SPACE：射击　P：暂停</p>
+    </div>
+  </aside>
+
   <div class="page">
     <header class="hero">
       <div class="hero-visual" aria-hidden="true">
         <div class="avatar-wrap">
-          <img src="avatar.jpg" alt="" class="avatar" />
+          <img src="./assets/images/avatar.jpg" alt="" class="avatar" />
         </div>
         <span class="orbit-node"></span>
         <span class="orbit-node"></span>
@@ -1270,7 +1320,7 @@
           <span class="icon">⌘</span>
           <span>GitHub</span>
         </a>
-        <a class="contact-link" href="./resume.pdf" target="_blank" rel="noopener">
+        <a class="contact-link" href="./assets/documents/resume.pdf" target="_blank" rel="noopener">
           <span class="icon">📄</span>
           <span>下载简历</span>
         </a>
@@ -1489,5 +1539,6 @@
       }
     })();
   </script>
+  <script src="./assets/scripts/tank-game.js"></script>
 </body>
 </html>

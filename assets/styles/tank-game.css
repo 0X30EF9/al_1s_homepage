@@ -1,0 +1,343 @@
+.tank-game {
+  --game-panel-width: 360px;
+  position: fixed;
+  z-index: 80;
+  top: 50%;
+  right: 0;
+  width: var(--game-panel-width);
+  transform: translate(100%, -50%);
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tank-game.is-open {
+  transform: translate(-12px, -50%);
+}
+
+.tank-game-toggle {
+  position: absolute;
+  top: 50%;
+  left: -48px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  min-height: 168px;
+  padding: 0.7rem 0.45rem;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: rgba(8, 14, 23, 0.92);
+  color: var(--accent-soft);
+  font-family: var(--mono);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(14px);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.tank-game-toggle:hover,
+.tank-game-toggle:focus-visible,
+.tank-game.is-open .tank-game-toggle {
+  border-color: var(--accent-dim);
+  background: rgba(12, 28, 35, 0.96);
+  color: #fff;
+  outline: none;
+}
+
+.tank-game-toggle-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--accent-dim);
+  color: var(--accent);
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.tank-game-toggle-label {
+  writing-mode: vertical-rl;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+}
+
+.tank-game-panel {
+  overflow: auto;
+  max-height: calc(100vh - 24px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(7, 11, 18, 0.97);
+  color: var(--text);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.48), 0 0 55px rgba(0, 224, 178, 0.08);
+  backdrop-filter: blur(20px);
+  overscroll-behavior: contain;
+}
+
+.tank-game-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tank-game-heading {
+  min-width: 0;
+}
+
+.tank-game-kicker {
+  display: block;
+  margin-bottom: 0.15rem;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tank-game-title {
+  overflow: hidden;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tank-game-close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  cursor: pointer;
+}
+
+.tank-game-close:hover,
+.tank-game-close:focus-visible {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+  outline: none;
+}
+
+.tank-game-hud {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--border);
+  background: rgba(14, 22, 35, 0.72);
+}
+
+.tank-game-stat {
+  padding: 0.55rem 0.75rem;
+  border-right: 1px solid var(--border);
+  font-family: var(--mono);
+}
+
+.tank-game-stat:last-child {
+  border-right: 0;
+}
+
+.tank-game-stat-label {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+}
+
+.tank-game-stat-value {
+  display: block;
+  margin-top: 0.08rem;
+  color: var(--accent-soft);
+  font-size: 0.8rem;
+}
+
+.tank-game-stage {
+  position: relative;
+  padding: 0.75rem;
+  background:
+    linear-gradient(rgba(0, 224, 178, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 224, 178, 0.025) 1px, transparent 1px),
+    #080d15;
+  background-size: 16px 16px;
+}
+
+.tank-game-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border: 1px solid #25364a;
+  border-radius: 4px;
+  background: #05080d;
+  image-rendering: pixelated;
+  outline: none;
+}
+
+.tank-game-canvas:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(0, 224, 178, 0.15);
+}
+
+.tank-game-status {
+  min-height: 1.25rem;
+  margin: 0.55rem 0 0;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  text-align: center;
+}
+
+.tank-game-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.55rem;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.tank-game-button {
+  min-height: 36px;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.tank-game-button.primary {
+  border-color: var(--accent-dim);
+  background: var(--accent-glow);
+  color: var(--accent-soft);
+}
+
+.tank-game-button:hover,
+.tank-game-button:focus-visible,
+.tank-game-control:hover,
+.tank-game-control:focus-visible {
+  border-color: var(--accent);
+  color: #fff;
+  outline: none;
+}
+
+.tank-game-touch-controls {
+  display: none;
+  grid-template-columns: 114px 1fr;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 0.75rem 0.85rem;
+}
+
+.tank-game-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 36px);
+  grid-template-rows: repeat(3, 36px);
+  gap: 3px;
+}
+
+.tank-game-control {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  touch-action: none;
+  user-select: none;
+}
+
+.tank-game-control[data-control="up"] { grid-column: 2; grid-row: 1; }
+.tank-game-control[data-control="left"] { grid-column: 1; grid-row: 2; }
+.tank-game-control[data-control="down"] { grid-column: 2; grid-row: 3; }
+.tank-game-control[data-control="right"] { grid-column: 3; grid-row: 2; }
+
+.tank-game-fire {
+  justify-self: end;
+  width: 72px;
+  height: 72px;
+  border-color: rgba(255, 102, 92, 0.55);
+  border-radius: 50%;
+  color: #ff8d83;
+  font-size: 0.62rem;
+}
+
+.tank-game-help {
+  padding: 0.65rem 0.75rem;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  line-height: 1.65;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .tank-game-touch-controls {
+    display: grid;
+  }
+}
+
+@media (max-width: 620px) {
+  .tank-game {
+    --game-panel-width: calc(100vw - 16px);
+    top: auto;
+    right: 8px;
+    bottom: 0;
+    transform: translateY(100%);
+  }
+
+  .tank-game.is-open {
+    transform: translateY(-8px);
+  }
+
+  .tank-game-toggle {
+    top: -42px;
+    right: 0;
+    left: auto;
+    width: 158px;
+    min-height: 42px;
+    padding: 0.4rem 0.7rem;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+    grid-template-columns: auto 1fr;
+    gap: 0.55rem;
+    transform: none;
+  }
+
+  .tank-game-toggle-icon {
+    width: 25px;
+    height: 25px;
+  }
+
+  .tank-game-toggle-label {
+    writing-mode: horizontal-tb;
+    font-size: 0.62rem;
+    letter-spacing: 0.05em;
+  }
+
+  .tank-game-panel {
+    max-height: calc(100vh - 58px);
+  }
+
+  .tank-game-stage {
+    width: min(100%, 342px);
+    margin: 0 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tank-game,
+  .tank-game-toggle {
+    transition-duration: 0.01ms;
+  }
+}
