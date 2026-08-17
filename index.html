@@ -99,6 +99,122 @@
       pointer-events: none;
     }
 
+    .custom-cursor,
+    .cursor-reticle {
+      position: fixed;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+    }
+
+    .custom-cursor {
+      width: 0;
+      height: 0;
+      z-index: 100;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+
+    .custom-cursor.is-visible {
+      opacity: 1;
+    }
+
+    .cursor-dot {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 5px #fff, 0 0 12px var(--accent);
+      transform: translate(-50%, -50%);
+      transition: width 0.18s ease, height 0.18s ease, background 0.18s ease;
+    }
+
+    .cursor-reticle {
+      width: 30px;
+      height: 30px;
+      z-index: 99;
+      opacity: 0;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .cursor-reticle.is-visible {
+      opacity: 0.82;
+    }
+
+    .cursor-reticle::before,
+    .cursor-reticle::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 7px rgba(0, 224, 178, 0.7);
+      transform: translate(-50%, -50%);
+    }
+
+    .cursor-reticle::before {
+      width: 42px;
+      height: 1px;
+      background: linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 36px, var(--accent) 36px);
+    }
+
+    .cursor-reticle::after {
+      width: 1px;
+      height: 42px;
+      background: linear-gradient(var(--accent) 0 6px, transparent 6px 36px, var(--accent) 36px);
+    }
+
+    .cursor-corner {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      color: var(--accent);
+      transition: inset 0.2s ease, color 0.2s ease;
+    }
+
+    .cursor-corner:nth-child(1) { left: 0; top: 0; border-left: 1px solid; border-top: 1px solid; }
+    .cursor-corner:nth-child(2) { right: 0; top: 0; border-right: 1px solid; border-top: 1px solid; }
+    .cursor-corner:nth-child(3) { right: 0; bottom: 0; border-right: 1px solid; border-bottom: 1px solid; }
+    .cursor-corner:nth-child(4) { left: 0; bottom: 0; border-left: 1px solid; border-bottom: 1px solid; }
+
+    .custom-cursor.is-targeting .cursor-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent-soft);
+    }
+
+    .cursor-reticle.is-targeting {
+      opacity: 1;
+    }
+
+    .cursor-reticle.is-targeting .cursor-corner:nth-child(1) { left: -5px; top: -5px; }
+    .cursor-reticle.is-targeting .cursor-corner:nth-child(2) { right: -5px; top: -5px; }
+    .cursor-reticle.is-targeting .cursor-corner:nth-child(3) { right: -5px; bottom: -5px; }
+    .cursor-reticle.is-targeting .cursor-corner:nth-child(4) { left: -5px; bottom: -5px; }
+
+    .cursor-reticle.is-pressed {
+      transform: translate(-50%, -50%) scale(0.72) rotate(45deg);
+      opacity: 1;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      html.cursor-enabled,
+      html.cursor-enabled * {
+        cursor: none !important;
+      }
+    }
+
+    @media (hover: none), (pointer: coarse) {
+      .custom-cursor,
+      .cursor-reticle {
+        display: none;
+      }
+    }
+
     a {
       color: var(--accent);
       text-decoration: none;
@@ -635,6 +751,141 @@
       background: rgba(0, 224, 178, 0.04);
     }
 
+    .hex-counter {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background:
+        linear-gradient(135deg, rgba(19, 34, 48, 0.96), rgba(8, 14, 23, 0.94));
+      color: var(--text);
+      font-family: var(--mono);
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2);
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .hex-counter::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 3px,
+        rgba(255, 255, 255, 0.012) 4px
+      );
+      pointer-events: none;
+    }
+
+    .hex-counter::after {
+      content: '+0x01';
+      position: absolute;
+      right: 1.5rem;
+      bottom: 1.25rem;
+      color: var(--accent);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      opacity: 0.65;
+    }
+
+    .hex-counter:hover,
+    .hex-counter:focus-visible {
+      border-color: var(--accent);
+      transform: translateY(-4px);
+      box-shadow: 0 28px 70px rgba(0, 224, 178, 0.12);
+      outline: none;
+    }
+
+    .counter-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.85rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.68rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .counter-header span:first-child::before {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-right: 0.55rem;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .counter-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+      align-items: end;
+      gap: 2rem;
+      padding: 2rem 1.5rem 2.2rem;
+    }
+
+    .counter-value-wrap {
+      min-width: 0;
+    }
+
+    .counter-caption {
+      display: block;
+      margin-bottom: 0.35rem;
+      color: var(--text-muted);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+    }
+
+    .counter-value {
+      display: block;
+      color: var(--accent-soft);
+      font-size: clamp(3rem, 10vw, 6.8rem);
+      font-weight: 600;
+      line-height: 0.95;
+      letter-spacing: -0.07em;
+      text-shadow: 0 0 30px rgba(0, 224, 178, 0.2);
+    }
+
+    .counter-readouts {
+      display: grid;
+      gap: 0.7rem;
+      padding-bottom: 0.3rem;
+    }
+
+    .counter-readout {
+      display: grid;
+      grid-template-columns: 3rem minmax(0, 1fr);
+      gap: 0.75rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid rgba(41, 56, 77, 0.75);
+      font-size: 0.76rem;
+    }
+
+    .counter-readout-label {
+      color: var(--text-muted);
+    }
+
+    .counter-readout-value {
+      overflow-wrap: anywhere;
+      color: var(--text);
+      letter-spacing: 0.06em;
+    }
+
+    .counter-hint {
+      margin: 0.8rem 0 0;
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      font-family: var(--mono);
+    }
+
     .contact-links {
       display: flex;
       flex-wrap: wrap;
@@ -768,6 +1019,21 @@
         padding-inline: 0.35rem;
       }
 
+      .counter-main {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+        padding: 1.5rem 1.15rem 2.5rem;
+      }
+
+      .counter-value {
+        font-size: clamp(3.2rem, 18vw, 5rem);
+      }
+
+      .hex-counter::after {
+        right: 1.15rem;
+        bottom: 0.9rem;
+      }
+
       .project-header {
         grid-template-columns: minmax(0, 1fr) auto;
       }
@@ -797,6 +1063,15 @@
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
+  <div class="custom-cursor" aria-hidden="true">
+    <span class="cursor-dot"></span>
+  </div>
+  <div class="cursor-reticle" aria-hidden="true">
+    <span class="cursor-corner"></span>
+    <span class="cursor-corner"></span>
+    <span class="cursor-corner"></span>
+    <span class="cursor-corner"></span>
+  </div>
   <div class="page">
     <header class="hero">
       <div class="hero-visual" aria-hidden="true">
@@ -829,6 +1104,7 @@
       <a href="#about">关于</a>
       <a href="#skills">技能栈</a>
       <a href="#projects">项目</a>
+      <a href="#counter">计数器</a>
       <a href="#contact">联系</a>
     </nav>
 
@@ -954,8 +1230,36 @@
       </div>
     </section>
 
+    <section id="counter" class="reveal">
+      <div class="section-label">04 / playground</div>
+      <h2>十六进制实验台</h2>
+      <button class="hex-counter" id="hex-counter" type="button" aria-label="十六进制计数器，当前值 0x0000，点击增加一">
+        <span class="counter-header">
+          <span>16-bit increment register</span>
+          <span>click to execute</span>
+        </span>
+        <span class="counter-main">
+          <span class="counter-value-wrap">
+            <span class="counter-caption">CURRENT VALUE</span>
+            <span class="counter-value" id="counter-hex">0x0000</span>
+          </span>
+          <span class="counter-readouts">
+            <span class="counter-readout">
+              <span class="counter-readout-label">DEC</span>
+              <span class="counter-readout-value" id="counter-dec">0</span>
+            </span>
+            <span class="counter-readout">
+              <span class="counter-readout-label">BIN</span>
+              <span class="counter-readout-value" id="counter-bin">0000 0000 0000 0000</span>
+            </span>
+          </span>
+        </span>
+      </button>
+      <p class="counter-hint">每次点击执行 INC 指令；达到 0xFFFF 后回绕至 0x0000。</p>
+    </section>
+
     <section id="contact" class="reveal">
-      <div class="section-label">04 / contact</div>
+      <div class="section-label">05 / contact</div>
       <h2>联系方式</h2>
       <div class="contact-links">
         <a class="contact-link" href="mailto:2813386397@qq.com">
@@ -966,7 +1270,7 @@
           <span class="icon">⌘</span>
           <span>GitHub</span>
         </a>
-        <a class="contact-link" href="../resume.pdf" target="_blank" rel="noopener">
+        <a class="contact-link" href="./resume.pdf" target="_blank" rel="noopener">
           <span class="icon">📄</span>
           <span>下载简历</span>
         </a>
@@ -985,6 +1289,13 @@
       const sections = [...document.querySelectorAll('section')];
       const navLinks = [...document.querySelectorAll('nav a')];
       const projectCards = [...document.querySelectorAll('.project-card')];
+      const counterButton = document.querySelector('#hex-counter');
+      const counterHex = document.querySelector('#counter-hex');
+      const counterDec = document.querySelector('#counter-dec');
+      const counterBin = document.querySelector('#counter-bin');
+      const customCursor = document.querySelector('.custom-cursor');
+      const cursorReticle = document.querySelector('.cursor-reticle');
+      const hasFinePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
       const setScrollState = () => {
         const scrollable = root.scrollHeight - window.innerHeight;
@@ -995,11 +1306,63 @@
       setScrollState();
       window.addEventListener('scroll', setScrollState, { passive: true });
 
-      if (!reduceMotion) {
-        window.addEventListener('pointermove', ({ clientX, clientY }) => {
-          root.style.setProperty('--pointer-x', `${clientX}px`);
-          root.style.setProperty('--pointer-y', `${clientY}px`);
+      if (hasFinePointer && customCursor && cursorReticle) {
+        const interactiveSelector = 'a, button, input, select, textarea, [role="button"]';
+        const followSpeed = reduceMotion ? 1 : 0.2;
+        let targetX = window.innerWidth / 2;
+        let targetY = window.innerHeight / 2;
+        let reticleX = targetX;
+        let reticleY = targetY;
+
+        root.classList.add('cursor-enabled');
+
+        const renderReticle = () => {
+          reticleX += (targetX - reticleX) * followSpeed;
+          reticleY += (targetY - reticleY) * followSpeed;
+          cursorReticle.style.left = `${reticleX}px`;
+          cursorReticle.style.top = `${reticleY}px`;
+          requestAnimationFrame(renderReticle);
+        };
+
+        window.addEventListener('pointermove', (event) => {
+          targetX = event.clientX;
+          targetY = event.clientY;
+          customCursor.style.left = `${targetX}px`;
+          customCursor.style.top = `${targetY}px`;
+
+          if (!reduceMotion) {
+            root.style.setProperty('--pointer-x', `${targetX}px`);
+            root.style.setProperty('--pointer-y', `${targetY}px`);
+          }
+
+          const isTargeting = event.target instanceof Element
+            && Boolean(event.target.closest(interactiveSelector));
+          customCursor.classList.toggle('is-targeting', isTargeting);
+          cursorReticle.classList.toggle('is-targeting', isTargeting);
+          customCursor.classList.add('is-visible');
+          cursorReticle.classList.add('is-visible');
         }, { passive: true });
+
+        window.addEventListener('pointerdown', () => {
+          cursorReticle.classList.add('is-pressed');
+        }, { passive: true });
+
+        const releaseCursor = () => {
+          cursorReticle.classList.remove('is-pressed');
+        };
+
+        const hideCursor = () => {
+          customCursor.classList.remove('is-visible');
+          cursorReticle.classList.remove('is-visible');
+          releaseCursor();
+        };
+
+        window.addEventListener('pointerup', releaseCursor, { passive: true });
+        window.addEventListener('pointercancel', releaseCursor, { passive: true });
+        document.documentElement.addEventListener('mouseleave', hideCursor);
+        window.addEventListener('blur', hideCursor);
+
+        renderReticle();
       }
 
       if ('IntersectionObserver' in window) {
@@ -1044,6 +1407,61 @@
           toggleProject(card);
         });
       });
+
+      if (counterButton && counterHex && counterDec && counterBin) {
+        const storageKey = 'al-1s-hex-counter';
+        const maxValue = 0xffff;
+
+        const readCounter = () => {
+          try {
+            const storedValue = Number.parseInt(localStorage.getItem(storageKey) ?? '0', 10);
+            return Number.isInteger(storedValue) && storedValue >= 0 && storedValue <= maxValue
+              ? storedValue
+              : 0;
+          } catch {
+            return 0;
+          }
+        };
+
+        const writeCounter = (value) => {
+          try {
+            localStorage.setItem(storageKey, String(value));
+          } catch {
+            // The counter still works when storage is unavailable.
+          }
+        };
+
+        const formatBinary = (value) => value
+          .toString(2)
+          .padStart(16, '0')
+          .match(/.{4}/g)
+          .join(' ');
+
+        const renderCounter = (value) => {
+          const hexValue = `0x${value.toString(16).toUpperCase().padStart(4, '0')}`;
+          counterHex.textContent = hexValue;
+          counterDec.textContent = value.toLocaleString('zh-CN');
+          counterBin.textContent = formatBinary(value);
+          counterButton.setAttribute('aria-label', `十六进制计数器，当前值 ${hexValue}，点击增加一`);
+        };
+
+        let counterValue = readCounter();
+        renderCounter(counterValue);
+
+        counterButton.addEventListener('click', () => {
+          counterValue = (counterValue + 1) & maxValue;
+          renderCounter(counterValue);
+          writeCounter(counterValue);
+
+          if (!reduceMotion) {
+            counterHex.getAnimations().forEach((animation) => animation.cancel());
+            counterHex.animate([
+              { transform: 'translateY(8px)', opacity: 0.3, filter: 'blur(4px)' },
+              { transform: 'translateY(0)', opacity: 1, filter: 'blur(0)' }
+            ], { duration: 280, easing: 'ease-out' });
+          }
+        });
+      }
 
       if (!reduceMotion) {
         document.addEventListener('pointerdown', (event) => {
