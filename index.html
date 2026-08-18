@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./assets/styles/tank-game.css" />
+  <link rel="stylesheet" href="./assets/styles/local-ai.css" />
   <style>
     :root {
       --bg-deep: #070b12;
@@ -1074,6 +1075,38 @@
     <span class="cursor-corner"></span>
   </div>
 
+  <aside class="local-ai" id="local-ai" aria-label="本地 AI 对话">
+    <button class="local-ai-toggle" type="button" aria-expanded="false" aria-controls="local-ai-panel">
+      <span class="local-ai-toggle-icon" aria-hidden="true">◈</span>
+      <span class="local-ai-toggle-label">本地 AI 对话</span>
+    </button>
+    <div class="local-ai-panel" id="local-ai-panel" inert>
+      <header class="local-ai-header">
+        <div class="local-ai-heading">
+          <span class="local-ai-kicker">LOCAL INFERENCE // OLLAMA</span>
+          <h2 class="local-ai-title">Qwen 2.5 · 3B</h2>
+        </div>
+        <div class="local-ai-header-actions">
+          <button class="local-ai-icon-button" type="button" data-ai-clear aria-label="清空对话">⌫</button>
+          <button class="local-ai-icon-button" type="button" data-ai-close aria-label="关闭本地 AI 对话">×</button>
+        </div>
+      </header>
+      <div class="local-ai-connection" data-ai-connection>
+        <span class="local-ai-connection-dot" aria-hidden="true"></span>
+        <span data-ai-connection-text>等待连接 localhost:11434</span>
+      </div>
+      <div class="local-ai-messages" data-ai-messages aria-live="polite" aria-label="对话消息">
+        <div class="local-ai-message assistant">你好，我是运行在你本机上的 Qwen。可以问我技术问题，也可以随便聊聊。</div>
+        <div class="local-ai-message system">本地请求不会发送到第三方云端</div>
+      </div>
+      <form class="local-ai-form" data-ai-form>
+        <textarea class="local-ai-input" data-ai-input rows="1" placeholder="输入消息，Enter 发送" aria-label="输入消息"></textarea>
+        <button class="local-ai-send" type="submit" data-ai-send>发送</button>
+      </form>
+      <p class="local-ai-hint">Enter 发送 · Shift + Enter 换行 · 需要本机 Ollama 正在运行</p>
+    </div>
+  </aside>
+
   <aside class="tank-game" id="tank-game" aria-label="坦克大战8964 小游戏">
     <button class="tank-game-toggle" type="button" aria-expanded="false" aria-controls="tank-game-panel">
       <span class="tank-game-toggle-icon" aria-hidden="true">▣</span>
@@ -1540,5 +1573,7 @@
     })();
   </script>
   <script src="./assets/scripts/tank-game.js"></script>
+  <script src="./assets/scripts/local-ai.js"></script>
+  <script src="./assets/scripts/local-ai.js"></script>
 </body>
 </html>
