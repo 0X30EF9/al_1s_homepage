@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="AL-1S 的个人主页 — 机器人 & 嵌入式系统工程师" />
+  <title>AL-1S · 个人主页</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/styles/style.css" />
+</head>
+<body>
+
+  <header class="site-header" id="siteHeader">
+    <nav class="nav container">
+      <a class="brand" href="#home">
+        <span class="brand-mark">&lt;/&gt;</span>
+        <span class="brand-name">AL-1S</span>
+      </a>
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#home" class="nav-link active">首页</a></li>
+        <li><a href="#about" class="nav-link">关于</a></li>
+        <li><a href="#skills" class="nav-link">技能</a></li>
+        <li><a href="#projects" class="nav-link">项目</a></li>
+        <li><a href="#contact" class="nav-link">联系</a></li>
+      </ul>
+      <button class="nav-toggle" id="navToggle" aria-label="切换菜单" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" id="home">
+      <div class="hero-glow"></div>
+      <div class="container hero-inner">
+        <div class="hero-main">
+          <p class="hero-eyebrow"><span class="dot"></span>在线 · 欢迎来访</p>
+          <h1 class="hero-title">
+            <span class="hello">你好，我是</span>
+            <span class="name">AL-1S</span>
+          </h1>
+          <div class="hero-role">
+            <span class="mono-accent">&gt;</span>
+            <span class="typed" id="typed"></span><span class="caret"></span>
+          </div>
+          <p class="hero-desc">
+            机器人与嵌入式系统工程师，热衷于把硬件、软件与智能算法结合起来，
+            构建真正能感知世界并行动的系统。
+          </p>
+          <div class="hero-actions">
+            <a href="#projects" class="btn btn-primary">查看项目</a>
+            <a href="#contact" class="btn btn-ghost">联系我</a>
+            <a href="./assets/documents/resume.pdf" class="btn btn-ghost" download="AL-1S-简历.pdf">下载简历</a>
+          </div>
+          <ul class="hero-socials">
+            <li><a href="#" aria-label="GitHub">GitHub</a></li>
+            <li><a href="#" aria-label="邮箱">Email</a></li>
+            <li><a href="#" aria-label="掘金">掘金</a></li>
+            <li><a href="#" aria-label="知乎">知乎</a></li>
+          </ul>
+        </div>
+        <div class="hero-visual">
+          <div class="avatar-wrap">
+            <div class="avatar-ring"></div>
+            <img src="./assets/images/avatar.jpg" alt="AL-1S 头像" class="avatar" />
+            <span class="avatar-badge"><span class="dot"></span>Open to work</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section about" id="about">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-tag">// 01</p>
+          <h2 class="section-title">关于我</h2>
+        </div>
+        <div class="about-grid">
+          <div class="about-text reveal">
+            <p>
+              一名机器人方向的工程师，主攻嵌入式系统与移动机器人。
+              从裸机 MCU 到 Linux 系统，从传感器驱动到上层算法，
+              我享受把一个想法落地为真实可运行的硬件系统。
+            </p>
+            <p>
+              日常使用 C/C++、Python 与 ROS 2，对时序控制、状态机、
+              运动控制与实时系统有浓厚兴趣。
+            </p>
+            <div class="stats">
+              <div class="stat">
+                <span class="stat-num" data-count="3">0</span>
+                <span class="stat-label">年嵌入式经验</span>
+              </div>
+              <div class="stat">
+                <span class="stat-num" data-count="12">0</span>
+                <span class="stat-label">个完成项目</span>
+              </div>
+              <div class="stat">
+                <span class="stat-num" data-count="40">0</span>
+                <span class="stat-label">K+ 行有效代码</span>
+              </div>
+            </div>
+          </div>
+          <div class="about-extra reveal">
+            <div class="info-card">
+              <h3>基本信息</h3>
+              <ul class="info-list">
+                <li><span>身份</span><span>机器人工程师</span></li>
+                <li><span>方向</span><span>嵌入式 · 运动控制</span></li>
+                <li><span>常驻地</span><span>中国 · 深圳</span></li>
+                <li><span>状态</span><span class="status-ok">专注项目开发中</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section skills" id="skills">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-tag">// 02</p>
+          <h2 class="section-title">技能栈</h2>
+        </div>
+        <div class="skill-cols">
+          <div class="skill-group reveal">
+            <h3 class="skill-group-title">编程语言</h3>
+            <div class="skill-bar" data-level="90"><span class="skill-name">C / C++</span><span class="skill-percent">90%</span></div>
+            <div class="skill-bar" data-level="80"><span class="skill-name">Python</span><span class="skill-percent">80%</span></div>
+            <div class="skill-bar" data-level="70"><span class="skill-name">Shell</span><span class="skill-percent">70%</span></div>
+            <div class="skill-bar" data-level="55"><span class="skill-name">TypeScript / Web</span><span class="skill-percent">55%</span></div>
+          </div>
+          <div class="skill-group reveal">
+            <h3 class="skill-group-title">平台与框架</h3>
+            <div class="skill-bar" data-level="88"><span class="skill-name">ROS / ROS 2</span><span class="skill-percent">88%</span></div>
+            <div class="skill-bar" data-level="75"><span class="skill-name">Linux</span><span class="skill-percent">75%</span></div>
+            <div class="skill-bar" data-level="70"><span class="skill-name">STM32 / FreeRTOS</span><span class="skill-percent">70%</span></div>
+            <div class="skill-bar" data-level="60"><span class="skill-name">Vue / React</span><span class="skill-percent">60%</span></div>
+          </div>
+          <div class="skill-group reveal">
+            <h3 class="skill-group-title">工具</h3>
+            <div class="skill-chips">
+              <span class="chip">Git</span><span class="chip">Docker</span>
+              <span class="chip">CMake</span><span class="chip">PlatformIO</span>
+              <span class="chip">GitHub Actions</span><span class="chip">LaTeX</span>
+              <span class="chip">Fusion 360</span><span class="chip">VSCode</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section projects" id="projects">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-tag">// 03</p>
+          <h2 class="section-title">项目作品</h2>
+        </div>
+        <div class="project-grid">
+          <article class="project-card reveal">
+            <div class="project-top">
+              <span class="project-folder">📁</span>
+              <div class="project-links">
+                <a href="#" aria-label="GitHub">↗</a>
+              </div>
+            </div>
+            <h3 class="project-title">两轮自平衡机器人</h3>
+            <p class="project-desc">
+              基于 STM32 + MPU6050 的平衡车项目，实现自平衡、蓝牙遥控与
+              姿态数据实时回传，PID 调参全程在自研上位机上完成。
+            </p>
+            <ul class="project-tags">
+              <li>STM32</li><li>PID</li><li>蓝牙</li>
+            </ul>
+          </article>
+
+          <article class="project-card reveal">
+            <div class="project-top">
+              <span class="project-folder">📁</span>
+              <div class="project-links">
+                <a href="#" aria-label="GitHub">↗</a>
+              </div>
+            </div>
+            <h3 class="project-title">ROS 2 四足机器人仿真</h3>
+            <p class="project-desc">
+              在 Gazebo 中搭建四足机器人仿真环境，基于 ROS 2 完成步态规划、
+              运动学解算与导航栈的对接。
+            </p>
+            <ul class="project-tags">
+              <li>ROS 2</li><li>Gazebo</li><li>运动学</li>
+            </ul>
+          </article>
+
+          <article class="project-card reveal">
+            <div class="project-top">
+              <span class="project-folder">📁</span>
+              <div class="project-links">
+                <a href="#" aria-label="GitHub">↗</a>
+              </div>
+            </div>
+            <h3 class="project-title">实时调度器内核实验</h3>
+            <p class="project-desc">
+              基于 Linux 实现自定义 CFS 调度类的实验内核，验证抢占与负载均衡
+              策略对任务响应时间的影响。
+            </p>
+            <ul class="project-tags">
+              <li>C</li><li>Linux 内核</li><li>调度算法</li>
+            </ul>
+          </article>
+
+          <article class="project-card reveal">
+            <div class="project-top">
+              <span class="project-folder">📁</span>
+              <div class="project-links">
+                <a href="#" aria-label="GitHub">↗</a>
+              </div>
+            </div>
+            <h3 class="project-title">机器视觉除雾系统</h3>
+            <p class="project-desc">
+              面向边缘设备的图像去雾系统，在嵌入式端完成暗通道先验算法的
+              移植与加速，处理帧率提升 3 倍。
+            </p>
+            <ul class="project-tags">
+              <li>Python</li><li>OpenCV</li><li>边缘计算</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section contact" id="contact">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-tag">// 04</p>
+          <h2 class="section-title">联系我</h2>
+        </div>
+        <div class="contact-wrap reveal">
+          <p class="contact-intro">
+            对合作、交流或招聘感兴趣？随时欢迎发邮件或去 GitHub 找我，
+            我会尽快回复。
+          </p>
+          <form class="contact-form" id="contactForm">
+            <div class="form-row">
+              <label for="cName">姓名</label>
+              <input type="text" id="cName" name="name" placeholder="你的名字" required />
+            </div>
+            <div class="form-row">
+              <label for="cEmail">邮箱</label>
+              <input type="email" id="cEmail" name="email" placeholder="you@example.com" required />
+            </div>
+            <div class="form-row">
+              <label for="cMessage">留言</label>
+              <textarea id="cMessage" name="message" rows="4" placeholder="想说点什么…" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">发送留言</button>
+            <p class="form-status" id="formStatus" role="status"></p>
+          </form>
+          <div class="contact-meta">
+            <a class="contact-item" href="mailto:al1s@example.com">
+              <span class="contact-icon">✉</span>
+              <span>al1s@example.com</span>
+            </a>
+            <a class="contact-item" href="#">
+              <span class="contact-icon">⌥</span>
+              <span>github.com/al1s</span>
+            </a>
+            <span class="contact-item">
+              <span class="contact-icon">⌖</span>
+              <span>中国 · 深圳</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p class="footer-line">const &lt;footer&gt; = <span class="accent-text">'AL-1S'</span> + <span class="accent-text">' © 2026'</span>;</p>
+      <p class="footer-sub">用 <span class="accent-text">&lt;3</span> 与代码构建 · Built with love &amp; code</p>
+    </div>
+  </footer>
+
+  <script src="./assets/scripts/main.js"></script>
+</body>
+</html>
