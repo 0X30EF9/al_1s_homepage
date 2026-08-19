@@ -172,22 +172,138 @@
     }, 5000);
   });
 
+  /* ---------- Resume modal ---------- */
+  const modal = $('#resumeModal');
+  let resumeLoaded = false;
+  const closeModal = () => {
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  };
+  const openModal = () => {
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    if (!resumeLoaded) {
+      resumeLoaded = true;
+      window.ResumeRenderer.init($('#resumeContent'));
+    }
+  };
+  $$('[data-open-resume]').forEach((el) =>
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      openModal();
+    })
+  );
+  $$('[data-close]', modal).forEach((el) =>
+    el.addEventListener('click', closeModal)
+  );
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+  });
+
+  /* ---------- Robot cursor ---------- */
+  const dot = document.createElement('div');
+  dot.className = 'cursor-dot';
+  document.body.appendChild(dot);
+
+  const bot = document.createElement('div');
+  bot.className = 'bot';
+  bot.innerHTML = `
+    <div class="bot-inner">
+      <svg class="bot-svg" width="62" height="47" viewBox="0 0 96 72" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="botBody" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2b426b"/>
+            <stop offset="1" stop-color="#182338"/>
+          </linearGradient>
+        </defs>
+        <g class="bot-legs-back">
+          <rect class="bot-leg lb1" x="30" y="46" width="8" height="18" rx="4" fill="#121b2e"/>
+          <rect class="bot-leg lb2" x="56" y="46" width="8" height="18" rx="4" fill="#121b2e"/>
+        </g>
+        <path class="bot-tail" d="M20 38 C6 38 4 22 13 16" stroke="#38f2c8" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <rect x="22" y="22" width="52" height="26" rx="13" fill="url(#botBody)" stroke="#31466e" stroke-width="1.5"/>
+        <ellipse cx="48" cy="43" rx="17" ry="6" fill="#1d2b45"/>
+        <path class="bot-ear bot-ear-far" d="M73 14 L77 2 L84 13 Z" fill="#182338"/>
+        <rect x="58" y="15" width="30" height="23" rx="11" fill="url(#botBody)" stroke="#31466e" stroke-width="1.5"/>
+        <path class="bot-ear" d="M61 16 L63 4 L71 14 Z" fill="url(#botBody)" stroke="#31466e" stroke-width="1.5" stroke-linejoin="round"/>
+        <circle class="bot-eye" cx="77" cy="26" r="3.4" fill="#38f2c8"/>
+        <circle cx="78.2" cy="24.6" r="1.1" fill="#0a0e17"/>
+        <circle cx="84" cy="29" r="1.9" fill="#38f2c8"/>
+        <g class="bot-whiskers" stroke="#38f2c8" stroke-width="1.2" stroke-linecap="round">
+          <line x1="82" y1="28.5" x2="89" y2="27"/>
+          <line x1="82" y1="30" x2="89" y2="31"/>
+        </g>
+        <g class="bot-legs-front">
+          <rect class="bot-leg lf1" x="40" y="46" width="8" height="18" rx="4" fill="#243a61" stroke="#31466e" stroke-width="1"/>
+          <rect class="bot-leg lf2" x="52" y="46" width="8" height="18" rx="4" fill="#243a61" stroke="#31466e" stroke-width="1"/>
+        </g>
+      </svg>
+    </div>
+    <span class="bot-shadow"></span>
+  `;
+  document.body.appendChild(bot);
+
+  let px = innerWidth / 2;
+  let py = innerHeight / 3;
+  let bx = px;
+  let by = py;
+  let vx = 0;
+  let vy = 0;
+  let lastX = px;
+  let lastY = py;
+  let facing = 1;
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      px = e.clientX;
+      py = e.clientY;
+      dot.style.left = px + 'px';
+      dot.style.top = py + 'px';
+    },
+    { passive: true }
+  );
+  document.addEventListener(
+    'pointerover',
+    (e) => {
+      bot.classList.toggle(
+        'excited',
+        !!e.target.closest(
+          'a, button, input, textarea, label, .chip, .skill-name'
+        )
+      );
+    },
+    { passive: true }
+  );
+  (function moveBot() {
+    bx += (px - bx) * 0.12;
+    by += (py - by) * 0.12;
+    vx = px - lastX;
+    vy = py - lastY;
+    lastX = px;
+    lastY = py;
+
+    const speed = Math.hypot(vx, vy);
+    bot.classList.toggle('walk', speed > 0.4);
+
+    if (Math.abs(vx) > 0.15) facing = vx > 0 ? 1 : -1;
+    const tilt = Math.max(-10, Math.min(10, vy * 1.6));
+    const trail = speed > 0.4 ? speed * 0.6 : 0;
+    const lean = Math.max(-16, Math.min(16, tilt + trail * facing));
+    bot.style.transform =
+      `translate(${bx}px, ${by}px) ` +
+      `translate(-50%, -50%) ` +
+      `rotate(${lean}deg) scaleX(${facing})`;
+    requestAnimationFrame(moveBot);
+  })();
+
   /* ---------- Cursor glow ---------- */
   const glow = document.createElement('div');
   glow.className = 'cursor-glow';
   document.body.appendChild(glow);
-  let gx = innerWidth / 2;
-  let gy = innerHeight / 3;
-  let tx = gx;
-  let ty = gy;
-  window.addEventListener(
-    'pointermove',
-    (e) => {
-      tx = e.clientX;
-      ty = e.clientY;
-    },
-    { passive: true }
-  );
+  let gx = cx;
+  let gy = cy;
   const glowStyle = document.createElement('style');
   glowStyle.textContent = `
     .cursor-glow {
@@ -205,8 +321,8 @@
   `;
   document.head.appendChild(glowStyle);
   (function moveGlow() {
-    gx += (tx - gx) * 0.08;
-    gy += (ty - gy) * 0.08;
+    gx += (px - gx) * 0.06;
+    gy += (py - gy) * 0.06;
     glow.style.transform = `translate(${gx}px, ${gy}px) translate(-50%, -50%)`;
     requestAnimationFrame(moveGlow);
   })();

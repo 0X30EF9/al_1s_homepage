@@ -1,0 +1,71 @@
+% !TEX TS-program = xelatex
+% !TEX encoding = UTF-8 Unicode
+% !Mode:: "TeX:UTF-8"
+
+\documentclass{resume}
+\usepackage{zh_CN-Adobefonts_external} 
+\usepackage{linespacing_fix} 
+\usepackage{cite}
+
+\begin{document}
+\pagenumbering{gobble} 
+
+\name{董正阳}
+\contactInfo{(+86) 182-4650-0162}{dongzhengyang114@gmail.com}{GitHub: github.com/0X30EF9}
+
+\section{求职意向: 嵌入式/机器人软件工程师 (底层系统 / C++ / ROS2 / 具身智能)}
+
+\section{教育背景}
+\datedsubsection{\textbf{上海应用技术大学}, 文化产业管理, \textit{本科}}{2022.9 - 2026.6}
+\cvitem{}{\textit{荣誉奖项:} 西门子杯工业自动化大赛 (上海市一等奖), 中科益海微杯嵌入式大赛 FPGA方向 (上海市三等奖)}
+
+\section{专业技能}
+\begin{itemize}[parsep=0.2ex]
+  \item \textbf{机器人系统与算法:} 精通 \textbf{ROS2 (Humble)}；深入理解 \textbf{Nav2} 并具备运动规划算法(MPPI/DWB)的实践与调优经验；具备 \textbf{LIO-SLAM (FAST-LIO2)} 与 \textbf{VIO (VINS-Mono)} 框架的部署与调试能力；\textbf{熟悉机器人运动学及机械臂遥操作控制}。
+  \item \textbf{C++ 与系统编程:} 熟练掌握 C++11/14/17 现代特性（智能指针、多线程、内存管理）；熟悉 Linux 系统编程 (网络 Socket 编程、多线程并发)；具备 \textbf{TensorRT} 模型量化与 C++ 推理部署经验。
+  \item \textbf{嵌入式底层与系统 (BSP):} 精通 Jetson Orin/Nano 平台开发；熟悉 \textbf{Linux 交叉编译链配置、设备树(DTS)与系统服务(systemd)管理}；熟悉 STM32 HAL库及 FreeRTOS。
+  \item \textbf{工程与工具链:} 熟练使用 CMake、Git、Docker 进行项目构建；掌握 Python 工具链开发 (PyQt)；掌握 GDB 调试；具备基础电路设计与硬件联调能力。
+  \item \textbf{英语能力:} 英语 CET-6, 具备流畅的英文技术文档阅读与撰写能力。
+\end{itemize}
+
+\section{工作与实习经历}
+
+\datedsubsection{\textbf{机器人软件工程师}, \textbf{【具识智能（上海）有限公司】}}{2026.5 - 至今}
+\textit{核心职责：隶属核心技能研发团队，负责具身智能机器人底层操作系统的开发、VR遥操作平台集成及系统级攻坚排障。}
+\begin{itemize}
+  \item \textbf{VR 机械臂遥操作系统研发：} 独立负责基于 VR 设备的机械臂遥操作方案落地。解析并提取 VR 设备的 6DoF 空间位姿数据，结合机器人运动学模型，通过 C++ SDK 打通高频数据链路，实现对机械臂的低延迟、高精度实时位姿映射与主从操控。
+  \item \textbf{系统级攻坚与跨模块排障：} 在敏捷开发与项目部署阶段承担关键的“技术托底”工作。深入重构并修复其他业务模块遗留的底层多线程并发冲突、通信链路异常等逻辑漏洞，显著提升系统在复杂多变工况下的鲁棒性，具备极强的未知未知工程问题解决能力。
+  \item \textbf{敏捷协作与结果导向交付：} 协同团队高效推进跨模块技术整合，推动突发性技术任务与碎片化模块向明确的产品结果导向转化，建立标准排障和现场交付规范，保障具身智能软硬件系统的高效稳健运行。
+\end{itemize}
+
+\datedsubsection{\textbf{嵌入式软件工程师 (实习) }, \textbf{【原极(上海)科技有限公司】}}{2026.3 - 2026.5}
+\textit{核心职责：参与千万级量产惯性动作捕捉服（智元联合开发）的 SoC 内核版本维护、底层软件架构落地与基建重构。}
+\begin{itemize}
+  \item \textbf{SoC 底层基建与环境重构：} 独立梳理并接管 NXP i.MX93 多核异构 SoC 的 L1-L4 层系统服务拓扑。重构失效的 Docker 镜像拉取脚本与交叉编译链配置，针对复杂网络环境增加代理与容错处理，输出标准部署 SOP，实现环境的一键式稳健部署。
+  \item \textbf{Linux 网络栈排雷与路由解耦：} 独立排查并解决现场高频多网卡并发（Wlan0 与 end0）导致的数据断流问题。精准定位上层业务硬编码全局广播引发的内核路由死锁，在 OS 层设计基于 \texttt{systemd} 的网络路由兜底脚本，主导 C++ 业务端采用 \texttt{SO\_BINDTODEVICE} 句柄强绑定方案，彻底打通高频动捕数据的低延迟传输链路。
+  \item \textbf{内部工具链与自动化产测开发：} 针对软硬件联调“黑盒”痛点，独立开发基于 Python/PyQt 的实时 3D 姿态可视化上位机。实现对 IMU 高频 UDP 四元数及旋转角数据的低延迟解析与平滑渲染，大幅提升算法排障效率。编写幂等性自动化产测脚本，保障出厂硬件（NPI阶段）品控一致性。
+\end{itemize}
+
+\datedsubsection{\textbf{机器人软件工程师 (实习) }, \textbf{【上海龙起未来人工智能】}}{2025.12 - 2026.3}
+\textit{核心职责：独立负责教育机器人的核心导航系统重构与性能优化，主导从平台移植到核心算法改进的全过程。}
+\begin{itemize}
+  \item \textbf{主导导航系统向边缘计算平台移植：} 独立将依赖上位机的 ROS2 导航栈（SLAM \& Nav2）\textbf{完整移植至嵌入式平台}（树莓派 \& Jetson Orin Nano），通过优化节点频率、调整 Cartographer 参数，实现资源受限条件下的高可用性与稳定运行。
+  \item \textbf{优化运动规划算法与动态避障：} 针对默认 DWB 算法动作“卡顿”问题，主导将局部路径规划器升级为先进的 \textbf{MPPI 算法}并深入参数层进行精细化调优。成功消除目标点附近的“反复蠕动”现象，使狭窄空间通过率提升约 35\%，动态避障平滑度显著改善。
+  \item \textbf{交付产品级成果：} 重构优化的机器人系统已被采纳为\textbf{上海市级机器人竞赛官方平台}，即将规模化部署于多所学校，实现技术成果的完整商业/赛事闭环。
+\end{itemize}
+
+\datedsubsection{\textbf{机器人软件工程师 (实习) }, \textbf{【上海光交澳科技】}}{2025.9 - 2025.11}
+\textit{核心职责：负责多平台（无人机、水下机器人）的感知、定位建图与系统集成工作。}
+\begin{itemize}
+  \item \textbf{LIO-SLAM 算法落地与优化 (澳门水厂项目):} 针对金属管道密集、RTK 信号遮挡的极端工业环境，独立部署并调试 \textbf{FAST-LIO + PGO} 方案。通过深度定制点云滤波策略与回环检测参数，在弱特征环境下实现高精度建图与自主避障功能。
+\end{itemize}
+
+\section{个人开源项目}
+\datedsubsection{\textbf{高性能 ROS2 IMU 传感器驱动 for ZYF143 (C++)}, \textbf{独立开发者}}{2024.10 - 2025.1}
+\textit{项目简介：针对开源驱动在高频数据流下的丢包与时间戳漂移问题，基于 ROS2 Lifecycle 架构重构的生产级通用驱动。}
+\begin{itemize}
+  \item \textbf{底层通信优化:} 基于 Linux 串口编程设计流式环形缓冲区，利用 Union 内存映射与 CRC 校验实现高效二进制协议解包。彻底解决高频 (>200Hz) 数据交互下的粘包与断帧问题，实现连续长时压测下零丢包与时间戳零漂移。
+  \item \textbf{ROS2 架构与性能设计:} 采用 \textbf{Lifecycle Node} 严格管理驱动状态机，确保传感器节点启动的绝对确定性；底层利用 \textbf{Zero-Copy} 进程间通信机制发布消息，大幅降低高频数据分发时的系统 CPU 负载。
+\end{itemize}
+
+\end{document}
