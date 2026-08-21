@@ -150,28 +150,6 @@
   const statsEl = $('.stats');
   if (statsEl) statsObserver.observe(statsEl);
 
-  /* ---------- Contact form ---------- */
-  const form = $('#contactForm');
-  const formStatus = $('#formStatus');
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const name = $('#cName').value.trim();
-    const email = $('#cEmail').value.trim();
-    const message = $('#cMessage').value.trim();
-
-    if (!name || !email || !message) {
-      formStatus.textContent = '请完整填写表单字段。';
-      formStatus.classList.add('error');
-      return;
-    }
-    formStatus.classList.remove('error');
-    formStatus.textContent = `已收到你的留言，${name}！(演示环境，未真正发送)`;
-    form.reset();
-    setTimeout(() => {
-      formStatus.textContent = '';
-    }, 5000);
-  });
-
   /* ---------- Resume modal ---------- */
   const modal = $('#resumeModal');
   let resumeLoaded = false;

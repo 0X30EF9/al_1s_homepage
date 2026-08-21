@@ -730,123 +730,6 @@ ul {
   border-radius: 6px;
 }
 
-/* ---------- Contact ---------- */
-
-.contact {
-  background: linear-gradient(to bottom, transparent, var(--bg-soft) 30%, var(--bg-soft));
-}
-
-.contact-wrap {
-  display: grid;
-  grid-template-columns: 1.3fr 1fr;
-  gap: 48px;
-  align-items: start;
-}
-
-.contact-intro {
-  color: var(--text-muted);
-  margin-bottom: 24px;
-}
-
-.contact-form {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 30px;
-  backdrop-filter: blur(8px);
-}
-
-.form-row {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.form-row label {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.form-row input,
-.form-row textarea {
-  font-family: var(--sans);
-  font-size: 0.95rem;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 11px 14px;
-  outline: none;
-  resize: vertical;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.form-row input:focus,
-.form-row textarea:focus {
-  border-color: var(--accent-dim);
-  box-shadow: 0 0 0 3px var(--accent-glow);
-}
-
-.form-row input::placeholder,
-.form-row textarea::placeholder {
-  color: rgba(139, 156, 179, 0.6);
-}
-
-.contact-form .btn {
-  align-self: flex-start;
-}
-
-.form-status {
-  font-size: 0.85rem;
-  font-family: var(--mono);
-  color: var(--accent);
-  min-height: 1.2em;
-}
-
-.form-status.error {
-  color: #ff6b6b;
-}
-
-.contact-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.contact-item {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px 22px;
-  color: var(--text-muted);
-  font-family: var(--mono);
-  font-size: 0.88rem;
-  transition: border-color 0.2s ease, color 0.2s ease;
-}
-
-a.contact-item:hover {
-  border-color: var(--accent-dim);
-  color: var(--accent);
-}
-
-.contact-icon {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--accent-glow);
-  border: 1px solid var(--border);
-  color: var(--accent);
-  font-size: 1rem;
-}
-
 /* ---------- Footer ---------- */
 
 .site-footer {
@@ -1346,8 +1229,7 @@ a.contact-item:hover {
 /* ---------- Responsive ---------- */
 
 @media (max-width: 960px) {
-  .about-grid,
-  .contact-wrap {
+  .about-grid {
     grid-template-columns: 1fr;
   }
 
