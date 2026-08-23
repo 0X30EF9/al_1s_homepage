@@ -85,7 +85,13 @@
     (entries, obs) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
+          const group = entry.target.closest('.about-grid, .skill-cols, .project-grid, .stats') ||
+                        entry.target.parentElement;
+          const siblings = group ? Array.from(group.querySelectorAll(':scope > .reveal')) : [entry.target];
+          const idx = siblings.indexOf(entry.target);
+          entry.target.style.transitionDelay = Math.min(idx * 80, 400) + 'ms';
           entry.target.classList.add('visible');
+          setTimeout(() => { entry.target.style.transitionDelay = ''; }, 900);
           obs.unobserve(entry.target);
         }
       });
