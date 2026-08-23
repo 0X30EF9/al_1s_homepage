@@ -1136,160 +1136,22 @@ ul {
   }
 }
 
-/* ---------- Robot cursor ---------- */
+/* ---------- Cursor glow ---------- */
 
-.cursor-dot {
+.cursor-glow {
   position: fixed;
   left: 0;
   top: 0;
-  width: 7px;
-  height: 7px;
+  width: 22rem;
+  height: 22rem;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.5);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.035), transparent 60%);
   pointer-events: none;
-  z-index: 9999;
-}
-
-.bot {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 9998;
-  pointer-events: none;
+  z-index: 0;
   will-change: transform;
 }
 
-.bot-inner {
-  animation: bot-idle 1.5s ease-in-out infinite;
-}
-
-.bot-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: -1px;
-  width: 74%;
-  height: 8px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), transparent);
-  opacity: 0.6;
-  transition: opacity 0.25s ease;
-}
-
-@keyframes bot-idle {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
-}
-
-.bot.walk .bot-inner {
-  animation: bot-walk 0.26s ease-in-out infinite;
-}
-
-.bot.walk .bot-shadow {
-  opacity: 0.25;
-}
-
-@keyframes bot-walk {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-1.5px);
-  }
-}
-
-.bot-leg {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-}
-
-.bot.walk .lf1,
-.bot.walk .lb1 {
-  animation: leg-swing 0.26s ease-in-out infinite alternate;
-}
-
-.bot.walk .lf2,
-.bot.walk .lb2 {
-  animation: leg-swing 0.26s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes leg-swing {
-  from {
-    transform: rotate(-14deg);
-  }
-  to {
-    transform: rotate(14deg);
-  }
-}
-
-.bot-tail {
-  transform-box: fill-box;
-  transform-origin: 100% 50%;
-  animation: tail-wag 0.9s ease-in-out infinite alternate;
-}
-
-@keyframes tail-wag {
-  from {
-    transform: rotate(-14deg);
-  }
-  to {
-    transform: rotate(14deg);
-  }
-}
-
-.bot-eye {
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform 0.2s ease;
-}
-
-.bot-ear {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  transition: transform 0.25s ease;
-}
-
-.bot.excited .bot-eye {
-  transform: scale(1.7);
-}
-
-.bot.excited .bot-ear {
-  transform: translateY(-3px);
-}
-
-.bot.excited .bot-inner {
-  animation: bot-hop 0.4s ease-in-out infinite alternate;
-}
-
-@keyframes bot-hop {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-9px);
-  }
-}
-
-@media (pointer: fine) {
-  body,
-  a,
-  button,
-  input,
-  textarea,
-  label {
-    cursor: none;
-  }
-}
-
 @media (pointer: coarse) {
-  .bot,
   .cursor-glow {
     display: none;
   }
