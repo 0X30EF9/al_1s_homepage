@@ -111,18 +111,18 @@
         dot.style.transition = 'none';
         dot.style.background = 'rgba(120,150,190,0.2)';
         dot.style.boxShadow = 'none';
-        // 逐个点亮: 每个点延迟 (i * 90ms), 只有前 levelCount 个会点亮
+        // 逐个点亮: 每个点延迟 (i * 500ms), 只有前 levelCount 个会点亮
         const lit = i < levelCount;
         setTimeout(() => {
           dot.style.transition = `background 0.35s ease, box-shadow 0.35s ease`;
           if (lit) {
             dot.style.background = 'linear-gradient(135deg, var(--accent-dim), var(--accent))';
-            dot.style.boxShadow = '0 0 6px rgba(56,242,200,0.4)';
+            dot.style.boxShadow = '0 0 6px rgba(255,255,255,0.25)';
           } else {
             dot.style.background = 'rgba(120,150,190,0.2)';
             dot.style.boxShadow = 'none';
           }
-        }, i * 90 + Math.random() * 60);
+        }, i * 500);
       });
     });
   };
