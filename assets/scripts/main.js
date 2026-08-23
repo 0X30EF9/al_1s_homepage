@@ -100,19 +100,13 @@
   );
   revealEls.forEach((el) => revealObserver.observe(el));
 
-  /* ---------- Skill bars ---------- */
+  /* ---------- Skill level dots ---------- */
   const skillGroups = $$('.skill-group');
-  const fillSkillBars = (group) => {
-    $$('.skill-bar', group).forEach((bar) => {
-      if (bar.querySelector('.skill-fill')) return;
-      const level = parseInt(bar.dataset.level || '0', 10);
-      const fill = document.createElement('div');
-      fill.className = 'skill-fill';
-      bar.appendChild(fill);
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          fill.style.width = level + '%';
-        });
+  const lightLevels = (group) => {
+    $$('.skill-level', group).forEach((level) => {
+      const dots = $$('i', level);
+      dots.forEach((dot, i) => {
+        dot.style.transition = `background 0.3s ease ${i * 60}ms, box-shadow 0.3s ease ${i * 60}ms`;
       });
     });
   };
@@ -120,7 +114,7 @@
     (entries, obs) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
-          fillSkillBars(entry.target);
+          lightLevels(entry.target);
           obs.unobserve(entry.target);
         }
       });
