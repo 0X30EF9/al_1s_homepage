@@ -235,4 +235,15 @@
     glow.style.transform = `translate(${gx}px, ${gy}px) translate(-50%, -50%)`;
     requestAnimationFrame(moveGlow);
   })();
+
+  /* ---------- Footer cat jelly ---------- */
+  const cat = $('#footerCat');
+  if (cat) {
+    cat.addEventListener('click', () => {
+      cat.classList.remove('jelly');
+      void cat.offsetWidth; /* 强制重绘, 使动画可重复触发 */
+      cat.classList.add('jelly');
+      setTimeout(() => cat.classList.remove('jelly'), 650);
+    });
+  }
 })();
