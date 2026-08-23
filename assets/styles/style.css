@@ -677,9 +677,14 @@ ul {
   height: 6px;
   border-radius: 50%;
   background: rgba(120, 150, 190, 0.2);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
 }
 
-.skill-level i:nth-child(-n + 5) {
+.skill-level[data-level="5"] i:nth-child(-n + 5),
+.skill-level[data-level="4"] i:nth-child(-n + 4),
+.skill-level[data-level="3"] i:nth-child(-n + 3),
+.skill-level[data-level="2"] i:nth-child(-n + 2),
+.skill-level[data-level="1"] i:nth-child(-n + 1) {
   background: linear-gradient(135deg, var(--accent-dim), var(--accent));
   box-shadow: 0 0 6px rgba(56, 242, 200, 0.4);
 }
