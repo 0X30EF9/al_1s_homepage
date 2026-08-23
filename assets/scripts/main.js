@@ -105,8 +105,24 @@
   const lightLevels = (group) => {
     $$('.skill-level', group).forEach((level) => {
       const dots = $$('i', level);
+      const levelCount = parseInt(level.dataset.level || '0', 10);
       dots.forEach((dot, i) => {
-        dot.style.transition = `background 0.3s ease ${i * 60}ms, box-shadow 0.3s ease ${i * 60}ms`;
+        // 初始全暗
+        dot.style.transition = 'none';
+        dot.style.background = 'rgba(120,150,190,0.2)';
+        dot.style.boxShadow = 'none';
+        // 逐个点亮: 每个点延迟 (i * 90ms), 只有前 levelCount 个会点亮
+        const lit = i < levelCount;
+        setTimeout(() => {
+          dot.style.transition = `background 0.35s ease, box-shadow 0.35s ease`;
+          if (lit) {
+            dot.style.background = 'linear-gradient(135deg, var(--accent-dim), var(--accent))';
+            dot.style.boxShadow = '0 0 6px rgba(56,242,200,0.4)';
+          } else {
+            dot.style.background = 'rgba(120,150,190,0.2)';
+            dot.style.boxShadow = 'none';
+          }
+        }, i * 90 + Math.random() * 60);
       });
     });
   };
@@ -291,7 +307,7 @@
       left: 0;
       top: 0;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(56, 242, 200, 0.07), transparent 60%);
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.04), transparent 60%);
       transform: translate(-50%, -50%);
       pointer-events: none;
       z-index: 0;
