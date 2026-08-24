@@ -153,18 +153,12 @@ em {
   top: 0;
   width: 7px;
   height: 7px;
+  margin: -3.5px 0 0 -3.5px;
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 14px var(--glow), 0 0 34px var(--glow);
   pointer-events: none;
   z-index: 9999;
-  transition: transform 0.15s ease, background 0.2s ease;
-}
-
-.cursor-dot.hovering {
-  transform: scale(2.4);
-  background: #fff;
-  mix-blend-mode: difference;
 }
 
 @media (pointer: coarse) {
@@ -234,6 +228,7 @@ em {
   color: var(--text-muted);
   font-size: 0.94rem;
   padding: 6px 2px;
+  cursor: pointer;
   transition: color 0.2s ease;
 }
 
@@ -352,6 +347,7 @@ em {
 }
 
 .btn-arrow {
+  display: inline-block;
   transition: transform 0.25s ease;
 }
 
@@ -426,6 +422,7 @@ em {
   font-size: clamp(0.98rem, 2.2vw, 1.2rem);
   color: var(--text);
   margin-bottom: 20px;
+  min-height: 1.6em;
 }
 
 .caret {
@@ -471,7 +468,6 @@ em {
   font-family: var(--display);
   font-size: 2.3rem;
   font-weight: 700;
-  color: var(--text);
   background: var(--grad);
   -webkit-background-clip: text;
   background-clip: text;
@@ -541,7 +537,6 @@ em {
   padding: 34px 30px;
   backdrop-filter: blur(10px);
   overflow: hidden;
-  transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
   will-change: transform;
 }
 
@@ -1072,19 +1067,6 @@ em {
   color: var(--accent);
 }
 
-/* ---------- Reveal ---------- */
-
-.reveal {
-  opacity: 0;
-  transform: translateY(30px);
-  transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.reveal.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 /* ---------- Responsive ---------- */
 
 @media (max-width: 960px) {
@@ -1104,7 +1086,11 @@ em {
 }
 
 @media (max-width: 720px) {
-  .nav-links {
+  .nav-toggle {
+    display: flex;
+  }
+
+  .nav-links-mobile {
     position: fixed;
     top: 72px;
     left: 0;
@@ -1114,22 +1100,14 @@ em {
     background: rgba(5, 7, 13, 0.96);
     backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--border);
-    max-height: 0;
     overflow: hidden;
-    transition: max-height 0.35s ease;
+    z-index: 99;
   }
 
-  .nav-links.open {
-    max-height: 340px;
-  }
-
-  .nav-link {
+  .nav-links-mobile .nav-link {
+    display: block;
     padding: 16px 8vw;
     border-bottom: 1px solid var(--border);
-  }
-
-  .nav-toggle {
-    display: flex;
   }
 
   .section {
