@@ -60,8 +60,6 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
   const [loop, setLoop] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [pip, setPip] = useState(false);
-  const [resolution, setResolution] = useState('');
-  const [partial, setPartial] = useState(false);
   const [idle, setIdle] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [help, setHelp] = useState(false);
@@ -71,7 +69,7 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
   const sound = muted ? 0 : volume;
   const hidden = playing && idle && !menu && !help && !dragging && !engine.error;
   const poster = item?.poster || (isDemo(item) ? teleop : '');
-  const { error, loading, resumeTime, levels, quality, isHls, live } = engine;
+  const { error, loading, resumeTime, levels, quality, live } = engine;
 
   const wake = useCallback(() => {
     setIdle(false);
@@ -87,8 +85,6 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
   useEffect(() => {
     onPlaying(false);
     setStarted(false);
-    setResolution('');
-    setPartial(false);
     setProgress(initialProgress);
     setMenu(null);
     setDragging(false);
@@ -141,20 +137,13 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
     setProgress({ current: video.currentTime, ranges, start, end });
   }
 
-  function syncSpecs() {
-    const v = videoRef.current;
-    if (v.videoWidth) setResolution(v.videoWidth + '×' + v.videoHeight);
-    // Only label partial responses when the browser exposes the actual HTTP status.
-    if (!isHls && v.currentSrc && performance.getEntriesByName(v.currentSrc).at(-1)?.responseStatus === 206) setPartial(true);
-  }
-
   function togglePlay() {
     if (!item) return onOpen();
     const v = videoRef.current;
     if (error || (!playRequest && !v.currentSrc && !v.src)) return engine.retry();
     if (v.paused) {
       v.play().then(() => feedbackFor('play')).catch(err => {
-        if (err.name !== 'AbortError' && !v.error) feedbackFor(null, '无法播放，请重试');
+        if (err.name !== 'AbortError' && !v.error) feedbackFor(null, '无法播放');
       });
     } else {
       v.pause();
@@ -190,7 +179,7 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
       else if (stage.requestFullscreen) await stage.requestFullscreen();
       else if (stage.webkitRequestFullscreen) stage.webkitRequestFullscreen();
       else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-      else feedbackFor(null, '当前浏览器不支持全屏');
+      else feedbackFor(null, '不支持全屏');
     } catch { feedbackFor(null, '无法切换全屏'); }
   }
 
@@ -200,8 +189,8 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else if (document.pictureInPictureEnabled) await v.requestPictureInPicture();
       else if (v.webkitSetPresentationMode) v.webkitSetPresentationMode(pip ? 'inline' : 'picture-in-picture');
-      else feedbackFor(null, '当前媒体或浏览器不支持画中画');
-    } catch { feedbackFor(null, '暂时无法打开画中画'); }
+      else feedbackFor(null, '不支持画中画');
+    } catch { feedbackFor(null, '画中画不可用'); }
   }
 
   function openHelp() {
@@ -272,22 +261,20 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
     <Control name={theater ? 'sidebar' : 'theater'} label="剧场模式 (T)" aria-pressed={theater} onClick={onTheater}/>
     <Control name="pip" label="画中画 (P)" aria-pressed={pip} onClick={togglePip}/>
   </>;
-  const tech = isHls ? 'HLS' : (item?.format?.toUpperCase() || '') + (partial ? ' · 206' : '');
 
   return <section ref={stageRef} className="cinema" aria-label="影院播放器"
     data-dim={hidden} data-light={ambilight}
     onPointerMove={wake} onPointerEnter={wake} onPointerDown={wake} onFocus={wake} onKeyUp={wake}>
     <div className="projection">
       <video ref={videoRef} playsInline preload="none" loop={loop && !live}
-        onPlaying={() => { onPlaying(true); setStarted(true); syncSpecs(); }}
+        onPlaying={() => { onPlaying(true); setStarted(true); }}
         onPause={() => onPlaying(false)} onEnded={() => { onPlaying(false); onEnded(); }}
         onTimeUpdate={syncProgress} onProgress={syncProgress} onDurationChange={syncProgress}
-        onSeeked={syncProgress} onResize={syncSpecs} onLoadedData={syncSpecs} onSuspend={syncSpecs}
-        onLoadedMetadata={() => { syncProgress(); syncSpecs(); }}
+        onSeeked={syncProgress} onLoadedMetadata={syncProgress}
         onVolumeChange={({ currentTarget: v }) => { setMuted(v.muted); setVolume(v.volume); }} />
       {poster && !started && !progress.current && <img className="cover" src={poster} decoding="async" alt="" />}
     </div>
-    {!item ? <button className="empty-player" onClick={onOpen}><Icon name="plus"/>添加媒体开始播放</button> : <>
+    {!item ? <button className="empty-player" onClick={onOpen}><Icon name="plus"/>添加视频</button> : <>
       <button className="hit-area" aria-label={playing ? '暂停' : '播放'} tabIndex={-1}
         onClick={event => {
           if (menu) { setMenu(null); return; }
@@ -297,15 +284,7 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
         }}
         onDoubleClick={() => { clearTimeout(clickTimer.current); toggleFullscreen(); }}/>
       <div className="hud upper">
-        <div className="title-block">
-          <h1>{item.title}</h1>
-          <div className="subline">
-            {item.subtitle && <span>{item.subtitle}</span>}
-            {resolution && !item.subtitle?.includes(resolution) && <span className="spec">{resolution}</span>}
-            {tech && <b className="tech">{tech}</b>}
-            {live && <b className="tech live">LIVE</b>}
-          </div>
-        </div>
+        <h1 title={item.title}>{item.title}</h1>
         <Control label="快捷键 (?)" name="keyboard" size={18} onClick={openHelp}><span>快捷键</span></Control>
       </div>
       {!error && (feedback
@@ -315,7 +294,7 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
         : loading && (playing || playRequest > 0) ? <i className="spinner" aria-label="载入中"/>
         : !playing && <span className="center-play"><Icon name="play" size={32}/></span>)}
       {(error || resumeTime > 0) && <div className="player-toast" role={error ? 'alert' : 'status'}>
-        {error || '已从 ' + timecode(resumeTime) + ' 续播'}
+        {error || '续播 ' + timecode(resumeTime)}
         {error ? <button onClick={engine.retry}>重试</button>
           : <button onClick={() => { videoRef.current.currentTime = 0; engine.dismissResume(); }}>从头播放</button>}
       </div>}

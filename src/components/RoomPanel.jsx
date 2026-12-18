@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchLyrics } from '../api/mediaApi';
-import { isHls, timecode } from '../utils/media';
-import { audioOptions } from '../utils/quality';
+import { timecode } from '../utils/media';
 import Icon from './Icon';
 import TrackArt from './TrackArt';
 import '../styles/panel.css';
@@ -93,21 +92,12 @@ function Lyrics({ current, admin, onLyrics, ...props }) {
   if (text && !failed && !loading) return <SyncedLyrics text={text} {...props}/>;
   return <div className="room-blank">
     <Icon name="lyrics" size={26}/>
-    <p role="status">{loading ? '正在载入歌词…' : failed ? '歌词载入失败' : '暂无同步歌词'}</p>
-    {!loading && failed && <button onClick={() => setRetry(n => n + 1)}>重新载入</button>}
+    <p role="status">{loading ? '加载中…' : failed ? '歌词加载失败' : '暂无歌词'}</p>
+    {!loading && failed && <button onClick={() => setRetry(n => n + 1)}>重试</button>}
     {!loading && onLyrics && <button onClick={onLyrics}>
-      <Icon name="plus" size={15}/>{admin ? '粘贴或上传 LRC' : '解锁并添加歌词'}
+      <Icon name={admin ? 'plus' : 'lock'} size={15}/>添加歌词
     </button>}
   </div>;
-}
-
-function encoding(item) {
-  if (isHls(item)) return 'HLS';
-  if (item.kind !== 'audio') return item.format?.toUpperCase();
-  const options = audioOptions(item);
-  const preferred = options.find(option => option.id === '192') || options[0];
-  if (!preferred) return item.format?.toUpperCase();
-  return [preferred.codec, preferred.kbps && preferred.kbps + 'k'].filter(Boolean).join(' ');
 }
 
 function Queue({ queue, current, playing, onPlay, onShuffle, onClear, onRestore, expanded }) {
@@ -124,8 +114,8 @@ function Queue({ queue, current, playing, onPlay, onShuffle, onClear, onRestore,
   }, [current?.id, queue, expanded]);
 
   if (!queue.length) return <div className="room-blank">
-    <Icon name="queue" size={24}/><p>队列为空</p>
-    <button onClick={onRestore}><Icon name="refresh" size={15}/>恢复曲库队列</button>
+    <Icon name="queue" size={24}/><p>暂无曲目</p>
+    <button onClick={onRestore}><Icon name="refresh" size={15}/>恢复队列</button>
   </div>;
 
   return <>
@@ -138,18 +128,17 @@ function Queue({ queue, current, playing, onPlay, onShuffle, onClear, onRestore,
             <strong>{active && <span className="room-meter" data-playing={playing} aria-hidden="true">
               <i/><i/><i/><i/>
             </span>}<span title={item.title}>{item.title}</span></strong>
-            <small>{item.artist || item.album || item.subtitle || item.category || '未知艺术家'}</small>
+            <small>{item.artist || item.album || item.subtitle || item.category}</small>
           </span>
           <span className="room-info">
             {item.live ? 'LIVE' : item.duration > 0 ? timecode(item.duration) : '–:––'}
-            <small>{encoding(item)}</small>
           </span>
         </button>;
       })}
     </div>
     <div className="room-actions">
       <button onClick={onShuffle} disabled={queue.length < 2}><Icon name="shuffle" size={16}/>打乱</button>
-      <button onClick={onClear} title="仅清空播放队列"><Icon name="trash" size={15}/>清空</button>
+      <button onClick={onClear} title="清空队列"><Icon name="trash" size={15}/>清空</button>
     </div>
   </>;
 }

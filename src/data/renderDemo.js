@@ -19,7 +19,7 @@ export async function renderDemo(item, signal) {
     };
     worker.onerror = worker.onmessageerror = () => {
       finish();
-      reject(new Error('本地试听合成失败，请重试或切换曲目。'));
+      reject(new Error('试听失败'));
     };
     worker.postMessage({ seed: item.seed, duration: item.duration });
   });

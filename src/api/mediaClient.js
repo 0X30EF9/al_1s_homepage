@@ -10,29 +10,29 @@ export function mediaUrl(url) {
 export function parseResponse(status, text, lyrics = false) {
   if (status < 200 || status >= 300) {
     const messages = {
-      401: '管理员口令不正确或已失效。',
-      403: '访问被拒绝，请重新验证管理员口令。',
-      413: '文件超过服务器允许的大小。',
-      415: '服务器不支持该媒体格式。',
-      429: '请求频繁，请稍后重试。',
+      401: '口令错误或已失效',
+      403: '无权限，请重新解锁',
+      413: '文件过大',
+      415: '不支持此格式',
+      429: '请求频繁，请稍后重试',
     };
-    const message = messages[status] || `请求失败（${status}），请稍后重试。`;
+    const message = messages[status] || '请求失败';
     throw Object.assign(new Error(message), { status });
   }
   if (!text.trim()) return null;
   // LRC is plain text starting with '['. Some deployments wrap it in JSON.
   if (lyrics && !text.trimStart().startsWith('{')) {
-    if (/^\s*</.test(text)) throw new Error('未找到歌词文件。');
+    if (/^\s*</.test(text)) throw new Error('未找到歌词');
     return text;
   }
   let result;
   try {
     result = JSON.parse(text);
   } catch {
-    throw new Error('服务器响应无效，请检查连接。');
+    throw new Error('服务器响应无效');
   }
   if (result?.ok === false || result?.success === false || result?.error) {
-    throw new Error('服务器未接受请求，请检查输入内容或权限。');
+    throw new Error('请求被拒绝');
   }
   return result?.data ?? result;
 }
@@ -53,8 +53,8 @@ export async function request(path, { method = 'GET', key, data, signal, lyrics,
     return parseResponse(response.status, await response.text(), lyrics);
   } catch (error) {
     if (signal?.aborted) throw abortError();
-    if (controller.signal.aborted) throw new Error('请求超时，请稍后重试。');
-    if (error instanceof TypeError) throw new Error('无法连接到服务器，请检查网络。');
+    if (controller.signal.aborted) throw new Error('请求超时');
+    if (error instanceof TypeError) throw new Error('无法连接服务器');
     throw error;
   } finally {
     clearTimeout(timer);

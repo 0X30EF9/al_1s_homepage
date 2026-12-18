@@ -8,9 +8,9 @@ import { ConfirmRemove, fields, UrlField } from './Fields';
 
 const templates = {
   webdav: 'WebDAV',
-  alist: 'Alist 网盘',
-  s3: 'S3 / Cloudflare R2 / 阿里云 OSS',
-  custom: '自定义网盘网关',
+  alist: 'Alist',
+  s3: 'S3 / R2 / OSS',
+  custom: '自定义网关',
 };
 
 function ConnectorForm({ driver, setDriver, drivers, close, save, unlocked }) {
@@ -27,14 +27,12 @@ function ConnectorForm({ driver, setDriver, drivers, close, save, unlocked }) {
         {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select>
     </label>
-    {(s3 || gateway) && <p>预留存储适配器，可先填写配置，连接和导入需服务器启用对应驱动。</p>}
     <div key={driver} className="md-stack md-editor">
       <div className="md-fields">
-        <label>连接名称<input name="name" required placeholder="例：家庭音乐库" /></label>
-        <label>根目录<input name="rootPath" placeholder="/" defaultValue="/" /></label>
+        <label>名称<input name="name" required /></label>
+        <label>根目录<input name="rootPath" defaultValue="/" /></label>
       </div>
-      <UrlField label={s3 ? '服务端点' : '服务地址'} placeholder={driver === 'alist' ? 'https://alist.example.com' :
-        driver === 'webdav' ? 'https://example.com/dav' : 'https://…'} />
+      <UrlField label={s3 ? '服务端点' : '服务地址'} placeholder="https://…" />
       {s3 && <div className="md-fields">
         <label>存储桶<input name="bucket" required /></label>
         <label>区域<input name="region" placeholder="auto" /></label>
@@ -49,7 +47,7 @@ function ConnectorForm({ driver, setDriver, drivers, close, save, unlocked }) {
     </div>
     <div className="md-actions">
       <button type="button" onClick={close}>取消</button>
-      <button className="md-primary" disabled={!unlocked}>保存连接</button>
+      <button className="md-primary" disabled={!unlocked}>保存</button>
     </div>
   </form>;
 }
@@ -61,7 +59,7 @@ function Directory({ page, open, close, add }) {
       <button type="button" className="md-secondary" onClick={() => {
         if (!parents.length) close();
         else open(connector, parents.at(-1), parents.slice(0, -1));
-      }}>{parents.length ? '上一级' : '返回网盘'}</button>
+      }}>{parents.length ? '上一级' : '返回'}</button>
       <div className="md-item">
         <strong>{connector.name}</strong>
         <span title={path}>{path}</span>
@@ -70,7 +68,7 @@ function Directory({ page, open, close, add }) {
         <Icon name="refresh" size={16} />
       </button>
     </div>
-    {!items.length && <p>此目录为空。</p>}
+    {!items.length && <p>暂无文件</p>}
     <ul className="md-list">
       {items.map(entry => <li key={entry.path}>
         {entry.isDir ? <button type="button" className="md-folder"
@@ -80,8 +78,8 @@ function Directory({ page, open, close, add }) {
           <div className="md-item">
             <strong title={entry.name}>{entry.name}</strong><span>{fileSize(entry.sizeBytes)}</span>
           </div>
-          <button type="button" onClick={() => add(entry, 'stream')}>挂载流播</button>
-          <button type="button" onClick={() => add(entry, 'copy')}>拉取并转码</button>
+          <button type="button" onClick={() => add(entry, 'stream')}>挂载</button>
+          <button type="button" onClick={() => add(entry, 'copy')}>拉取</button>
         </div>}
       </li>)}
     </ul>
@@ -119,13 +117,12 @@ export default function CloudDrive({ adminKey, unlock, busy, run, onRefresh, set
     if (!adminKey) return;
     run(async () => {
       const url = new URL(data.url);
-      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
-        throw new Error('请输入不含用户名和密码的 HTTP 或 HTTPS 服务地址。');
-      }
+      if (!['https:', 'http:'].includes(url.protocol)) throw new Error('请使用 HTTP 或 HTTPS');
+      if (url.username || url.password) throw new Error('地址中请勿包含账号密码');
       await saveConnector(adminKey, data);
       setDriver('');
       reload();
-      setNotice({ success: '已保存配置，可测试连接。' });
+      setNotice({ success: '已保存' });
     });
   }
 
@@ -133,9 +130,9 @@ export default function CloudDrive({ adminKey, unlock, busy, run, onRefresh, set
     run(async () => {
       const result = await testConnector(adminKey, entry.id);
       if (result === false || result?.connected === false || result?.reachable === false) {
-        throw new Error('网盘连接失败，请检查服务地址与凭据。');
+        throw new Error('连接失败，请检查地址和凭据');
       }
-      setNotice({ success: entry.name + ' 连接成功。' });
+      setNotice({ success: entry.name + ' 连接成功' });
     });
   }
 
@@ -143,7 +140,7 @@ export default function CloudDrive({ adminKey, unlock, busy, run, onRefresh, set
     run(async () => {
       await deleteConnector(adminKey, entry.id);
       reload();
-      setNotice({ success: '已删除连接。' });
+      setNotice({ success: '已删除' });
     });
   }
 
@@ -159,7 +156,7 @@ export default function CloudDrive({ adminKey, unlock, busy, run, onRefresh, set
       const item = await importFromConnector(adminKey, page.connector.id, { path: entry.path, mode });
       const fresh = await onRefresh();
       setNotice({
-        success: mode === 'stream' ? '已挂载到曲库。' : '服务器已接收拉取请求。',
+        success: mode === 'stream' ? '已挂载' : '已提交拉取',
         item: fresh.find(media => media.id === item?.id) || item,
       });
     });
@@ -173,25 +170,25 @@ export default function CloudDrive({ adminKey, unlock, busy, run, onRefresh, set
           unlocked={!!adminKey} close={() => setDriver('')} /> : <>
           {adminKey && <>
             <div className="md-split">
-              <h3>已配置的网盘</h3>
+              <h3>我的网盘</h3>
               <button type="button" aria-label="刷新网盘" onClick={reload}><Icon name="refresh" size={15} /></button>
             </div>
-            {!catalog ? <p>正在读取网盘…</p> : catalog.error ? <p>网盘列表加载失败，请刷新重试。</p> :
-              !catalog.connectors.length ? <p>尚未配置网盘。</p> :
+            {!catalog ? <p>加载中…</p> : catalog.error ? <p>加载失败</p> :
+              !catalog.connectors.length ? <p>暂无网盘</p> :
               <ul className="md-list">
                 {catalog.connectors.map(entry => <li key={entry.id}>
                   <div className="md-split md-remote">
                     <div className="md-item">
                       <strong title={entry.name}>{entry.name}</strong><span>{templates[entry.driver] || entry.driver}</span>
                     </div>
-                    <button type="button" onClick={() => test(entry)}>测试连接</button>
-                    <button type="button" onClick={() => open(entry)}>浏览目录</button>
+                    <button type="button" onClick={() => test(entry)}>测试</button>
+                    <button type="button" onClick={() => open(entry)}>浏览</button>
                     <button type="button" aria-label={'删除连接 ' + entry.name} onClick={() => setDeleting(entry.id)}>
                       <Icon name="trash" size={16} />
                     </button>
                   </div>
                   {deleting === entry.id && <ConfirmRemove onConfirm={() => remove(entry)} onCancel={() => setDeleting(null)}>
-                    确认删除此网盘连接？
+                    删除此连接？
                   </ConfirmRemove>}
                 </li>)}
               </ul>}
@@ -202,7 +199,6 @@ export default function CloudDrive({ adminKey, unlock, busy, run, onRefresh, set
               onClick={() => { setDriver(id); setNotice(null); setDeleting(null); }}>
               <Icon name="cloud" size={17} />
               <span>{label}</span>
-              {['custom', 's3'].includes(id) && <small>预留配置</small>}
               <Icon name="plus" size={16} />
             </button>)}
           </div>

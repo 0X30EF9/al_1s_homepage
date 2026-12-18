@@ -12,7 +12,7 @@ const modes = [
   ['repeat-one', '单曲循环', 'repeat1'],
   ['shuffle', '随机播放', 'shuffle'],
 ];
-const presets = [['flat', '原声 Flat'], ['warm', '暖声 Warm'], ['vocal', '人声 Vocal'], ['bass', '低音增强 Bass']];
+const presets = [['flat', '原声'], ['warm', '暖声'], ['vocal', '人声'], ['bass', '低音增强']];
 const rates = [.75, 1, 1.25, 1.5, 1.75, 2].map(rate => [rate, rate.toFixed(rate % .5 ? 2 : 1) + '×']);
 const periods = [[0, '关闭'], [15, '15 分钟'], [30, '30 分钟'], [60, '60 分钟']];
 
@@ -38,12 +38,11 @@ function Selector({ label, options, value, onChange, children, disabled, align }
     onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); wrapper.current.firstChild.focus(); } }}>
     <Tool aria-expanded={open} label={label} disabled={disabled} onClick={() => setOpen(!open)}>{children}</Tool>
     {open && <div className="choices" role="group" aria-label={label}>
-      <small>{label}</small>
-      {options.map(([key, text, note]) => <button key={key} aria-pressed={value === key} onClick={() => {
+      {options.map(([key, text]) => <button key={key} aria-pressed={value === key} onClick={() => {
         setOpen(false);
         onChange(key);
       }}>
-        <span>{text}{note && <small>{note}</small>}</span>
+        {text}
         {value === key && <Icon name="check" size={15}/>}
       </button>)}
     </div>}
@@ -104,10 +103,9 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
   const [speed, setSpeed] = useState(1);
   const duration = length || Number(item.duration) || 0;
   const source = options.find(o => o.id === quality);
-  const format = (item.format || '音频').toUpperCase();
   const rate = Number(item.sampleRate || item.sampleRateHz);
-  const sampleRate = rate > 0 && (rate > 1000 ? rate / 1000 : rate) + ' kHz';
-  const signal = [format, sampleRate, quality !== 'original' && source && source.kbps + 'k ' + source.codec].filter(Boolean);
+  const sampleRate = quality === 'original' && rate > 0 && (rate > 1000 ? rate / 1000 : rate) + ' kHz';
+  const signal = [source?.label, source?.codec, sampleRate].filter(Boolean).join(' · ');
   const modeIndex = modes.findIndex(([value]) => value === mode);
   const [, modeName, modeIcon] = modes[modeIndex];
 
@@ -184,8 +182,7 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
     <div className="deck">
       <div className="now-label">
         <Spectrum analyser={analyser} playing={playing}/>
-        <span>NOW PLAYING</span>
-        <Tool label={liked ? '取消喜欢' : '喜欢这首歌'} icon="heart" size={22} aria-pressed={liked}
+        <Tool label={liked ? '取消喜欢' : '喜欢'} icon="heart" size={22} aria-pressed={liked}
           className="like" onClick={onLike}/>
       </div>
       <h1 title={item.title} data-long={item.title.length > 13}>{item.title}</h1>
@@ -193,12 +190,10 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
         {item.artist || item.subtitle || '未知艺人'}{item.album && <><span>·</span>{item.album}</>}
       </p>
       <div className="chain">
-        <Selector label="播放音质" align="left" options={options.map(o =>
-          [o.id, o.label, o.id === '192' ? '推荐 · 24 KB/s' : o.id === '96' ? '12 KB/s' :
-            item.demo ? '本地合成 · 16 bit' : o.codec])} value={quality} onChange={setQuality}>
-          <Icon name="signal" size={14}/>{signal.join(' · ')}<Icon name="down" size={13}/>
+        <Selector label="播放音质" align="left" options={options.map(o => [o.id, o.label])}
+          value={quality} onChange={setQuality}>
+          {signal}<Icon name="down" size={13}/>
         </Selector>
-        <span>{item.demo ? '本地试听' : quality === 'original' ? '原始音质' : '3 Mbps 省流模式'}</span>
       </div>
       <Waveform key={item.id} {...{ item, current, duration, ranges, seek }}/>
       <div className="transport-row" data-transport="">
@@ -220,9 +215,9 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
           <input type="range" min="0" max="1" step="0.01" aria-label="音量" value={muted ? 0 : volume}
             style={{'--amount': (muted ? 0 : volume * 100) + '%'}} onChange={event => adjust(+event.target.value)}/>
         </div>
-        <Selector label={eqAvailable ? '均衡器' : '当前音源不支持均衡器'} options={presets}
+        <Selector label={eqAvailable ? '均衡器' : '均衡器不可用'} options={presets}
           value={eq} onChange={setEq} disabled={!eqAvailable}>
-          <Icon name="eq" size={17}/><span>{eq === 'flat' || !eqAvailable ? 'EQ' : presets.find(p => p[0] === eq)[1].split(' ')[0]}</span>
+          <Icon name="eq" size={17}/><span>{eq === 'flat' || !eqAvailable ? 'EQ' : presets.find(p => p[0] === eq)[1]}</span>
         </Selector>
         <Selector label="播放速度" options={rates} value={speed} onChange={setSpeed}>
           {rates.find(pair => pair[0] === speed)[1]}

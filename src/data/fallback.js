@@ -41,7 +41,7 @@ export const demoTracks = [
   streamUrl: 'demo:' + seed, title, artist, album, poster, duration,
   thumb: [smallSunset, smallPortrait, smallCypress, smallTrain, smallMoon, smallFlower, smallOrbit][seed],
   waveform: levels[seed].map(value => value / 100),
-  format: 'wav', kind: 'audio', sampleRate: 44100, bitDepth: 16, category: '本地试听',
+  format: 'wav', kind: 'audio', sampleRate: 44100, bitDepth: 16, category: '试听',
 }));
 
 // A synchronized poem for the first instrumental.

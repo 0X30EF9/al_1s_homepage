@@ -9,32 +9,33 @@ export function fields(event) {
 
 export function Metadata({ item, onChange, titleOnly = false, required = false }) {
   return <div className="md-fields" onChange={onChange}>
-    <label>标题{!required && <small>选填</small>}
+    <label>标题
       <input name="title" defaultValue={item?.title} required={required}
-        pattern={required ? '.*\\S.*' : undefined} placeholder="默认使用文件名" />
+        pattern={required ? '.*\\S.*' : undefined} placeholder={required ? undefined : '选填'} />
     </label>
     {!titleOnly && <>
-      <label>艺术家<input name="artist" defaultValue={item?.artist} placeholder="选填" /></label>
-      <label>专辑<input name="album" defaultValue={item?.album} placeholder="选填" /></label>
-      <label>分类<input name="category" defaultValue={item?.category} placeholder="选填" /></label>
+      <label>艺术家<input name="artist" defaultValue={item?.artist} /></label>
+      <label>专辑<input name="album" defaultValue={item?.album} /></label>
+      <label>分类<input name="category" defaultValue={item?.category} /></label>
     </>}
   </div>;
 }
 
-export function UrlField({ label = '媒体地址', placeholder = 'https://…/track.flac' }) {
+export function UrlField({ label, placeholder = '媒体链接' }) {
   return <label>{label}
     <span className="md-url">
       <Icon name="link" size={16} />
-      <input name="url" type="url" required placeholder={placeholder}
+      <input name="url" type="url" required placeholder={placeholder} aria-label={label || '媒体链接'}
         autoComplete="off" autoCapitalize="none" spellCheck="false" />
     </span>
   </label>;
 }
 
 export async function readLrc(file) {
-  if (!/\.lrc$/i.test(file.name) || !file.size) throw new Error('请选择非空的 .lrc 歌词文件。');
+  if (!/\.lrc$/i.test(file.name) || !file.size) throw new Error('无效的 LRC 文件');
   const text = (await file.text()).trim();
-  if (!text || text.includes('\uFFFD')) throw new Error('请将歌词保存为 UTF-8 编码后重试。');
+  if (!text) throw new Error('歌词为空');
+  if (text.includes('\uFFFD')) throw new Error('请使用 UTF-8 歌词');
   return text;
 }
 

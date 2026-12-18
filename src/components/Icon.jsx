@@ -30,7 +30,6 @@ const icons = {
   eq: <path d="M5 3v4m0 4v10M2 9h6m4-6v10m0 4v4m-3-6h6m4-12v5m0 4v9m-3-11h6"/>,
   note: <><path d="M9 17V6l12-3v11M9 10l12-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/></>,
   addqueue: <path d="M3 5h18M3 11h9M3 17h6m8-5v9m-4.5-4.5h9"/>,
-  signal: <path d="M4 19v-2m5 2v-6m5 6V9m5 10V5" strokeWidth="2.6"/>,
   lyrics: <><path d="M5 5h14M5 10h9M5 15h5m10 0V9l2 1"/><circle cx="17" cy="17" r="3"/></>,
   play: <path {...solid} d="M5.5 4.55c0-1.4 1.5-2.2 2.7-1.48l12 7.44a1.75 1.75 0 0 1 0 2.98l-12 7.44c-1.2.72-2.7-.08-2.7-1.48Z" />,
   pause: <g {...solid}>

@@ -31,6 +31,6 @@ export function isHls(item) {
 }
 
 export function formatLabel(item) {
-  if (isHls(item)) return 'HLS · ABR';
+  if (isHls(item)) return 'HLS';
   return (item.format || item.kind || 'media').toUpperCase();
 }

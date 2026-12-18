@@ -7,11 +7,10 @@ function remoteUrl(value) {
   try {
     url = new URL(value);
   } catch {
-    throw new Error('请输入完整的 HTTP 或 HTTPS 媒体地址。');
+    throw new Error('链接无效');
   }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-    throw new Error('请使用不含用户名和密码的 HTTP 或 HTTPS 地址。');
-  }
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('请使用 HTTP 或 HTTPS');
+  if (url.username || url.password) throw new Error('链接中请勿包含账号密码');
   return url;
 }
 
@@ -29,7 +28,7 @@ export function createSessionItem(value, title) {
 export async function verifyAdmin(key) {
   const data = await request('/auth/verify', { method: 'POST', key, data: { key } });
   if (data === false || data?.valid === false || data?.authenticated === false) {
-    throw Object.assign(new Error('管理员口令不正确。'), { status: 401 });
+    throw Object.assign(new Error('口令错误'), { status: 401 });
   }
 }
 
@@ -128,7 +127,7 @@ function sendBlob(method, path, body, headers, onProgress, signal) {
     xhr.onloadend = () => signal?.removeEventListener('abort', cancel);
     xhr.upload.onprogress = ({ loaded }) => onProgress(loaded);
     xhr.onabort = () => reject(abortError());
-    xhr.onerror = xhr.ontimeout = () => reject(Object.assign(new Error('上传中断，请重试。'), { status: 0 }));
+    xhr.onerror = xhr.ontimeout = () => reject(Object.assign(new Error('上传中断'), { status: 0 }));
     xhr.onload = () => {
       try {
         resolve(parseResponse(xhr.status, xhr.responseText));
@@ -156,7 +155,7 @@ function retryDelay(ms, signal) {
 }
 
 export async function uploadFileChunked(key, file, metadata = {}, onProgress, signal) {
-  if (!file.size) throw new Error('无法上传空文件。');
+  if (!file.size) throw new Error('文件为空');
   const start = performance.now();
   const report = loaded => {
     const elapsed = Math.max((performance.now() - start) / 1000, 0.001);
@@ -181,7 +180,7 @@ export async function uploadFileChunked(key, file, metadata = {}, onProgress, si
     },
   });
   const id = init?.uploadId ?? init?.id;
-  if (id == null || id === '') throw new Error('服务器未返回上传任务编号。');
+  if (id == null || id === '') throw new Error('上传初始化失败');
   // One chunk in flight. Only indexed PUTs are safe to retry automatically.
   for (let offset = 0; offset < file.size; offset += chunkBytes) {
     const blob = file.slice(offset, offset + chunkBytes);

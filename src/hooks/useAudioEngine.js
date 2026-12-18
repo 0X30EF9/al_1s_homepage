@@ -84,7 +84,7 @@ export default function useAudioEngine(audioRef, item, playRequest) {
         setNativeUrl(url);
         return;
       }
-      fail('音频加载失败，请检查网络或更换音质');
+      fail('音频加载失败');
     }
 
     function start() {
@@ -95,8 +95,8 @@ export default function useAudioEngine(audioRef, item, playRequest) {
         if (reason.name === 'NotAllowedError') {
           state.wanted = false;
           setLoading(false);
-          setError('请点按播放以启用音频');
-        } else fail('无法播放此音频');
+          setError('请点按播放');
+        } else fail('无法播放');
       });
     }
 
@@ -116,19 +116,19 @@ export default function useAudioEngine(audioRef, item, playRequest) {
             hls = new Hls(hlsConfig);
             hls.on(Hls.Events.MEDIA_ATTACHED, () => { attached = true; start(); });
             hls.on(Hls.Events.ERROR, (_, data) => {
-              if (data.fatal) fail('HLS 音频连接失败，请检查播放地址');
+              if (data.fatal) fail('音频连接失败');
             });
             hls.loadSource(url);
             hls.attachMedia(audio);
             return;
           }
-          if (!audio.canPlayType(hlsMime)) return fail('此浏览器不支持 HLS 音频');
+          if (!audio.canPlayType(hlsMime)) return fail('不支持 HLS 音频');
         }
         audio.src = objectUrl || url;
         attached = true;
         start();
       } catch {
-        fail('无法准备音频，请重试');
+        fail('无法加载音频');
       } finally {
         preparing = false;
       }

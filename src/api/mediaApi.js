@@ -38,13 +38,7 @@ export async function fetchSystemStatus(signal) {
       : Array.isArray(jobInfo)
         ? jobInfo.filter(job => !/^(done|completed|ready|failed|cancelled)$/i.test(job.status || job.state)).length
         : Number(jobInfo) || 0;
-    return {
-      ...data,
-      ffmpegReady: Boolean(data.ffmpegReady ?? data.ffmpegAvailable ?? data.ffmpeg?.available ??
-        data.ffmpeg?.ready ?? data.ffmpeg === true),
-      transcoding: count,
-      bandwidthMbps: Number(data.bandwidthMbps ?? data.bandwidth?.mbps) || 3,
-    };
+    return { ...data, transcoding: count };
   } catch (error) {
     if (signal?.aborted) throw error;
     return null;

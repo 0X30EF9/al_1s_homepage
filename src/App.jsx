@@ -16,7 +16,7 @@ function savedKey() {
   catch { return ''; }
 }
 
-function Header({ music, offline, pending, status, onOpen, switchRoom }) {
+function Header({ music, onOpen, switchRoom }) {
   return <header className="masthead">
     <div className="wrap masthead-inner">
       <a href="#top" className="brand" aria-label="AL-1S CINEMA">
@@ -29,12 +29,6 @@ function Header({ music, offline, pending, status, onOpen, switchRoom }) {
         <button aria-current={music} onClick={() => switchRoom('audio')}><Icon name="headphones" size={17}/>听音室</button>
         <button aria-current={!music} onClick={() => switchRoom('video')}><Icon name="film" size={18}/>影院</button>
       </nav>
-      <div className="status" role="status">
-        <i data-online={!!status || (!pending && !offline)}/>
-        {status ? <>{status.ffmpegReady ? 'FFmpeg 就绪' : 'FFmpeg 未就绪'} · {status.bandwidthMbps} Mbps ABR
-          {!!status.transcoding && <span>转码中 {status.transcoding}</span>}</>
-          : pending ? '正在读取曲库' : offline ? '离线试听 · 3 Mbps 省流模式' : '曲库在线 · 3 Mbps'}
-      </div>
       <button className="open-drawer" onClick={onOpen}><Icon name="plus" size={17}/>上传 / 网盘</button>
     </div>
   </header>;
@@ -53,7 +47,6 @@ function Colophon() {
 
 function useLibrary() {
   const [library, setLibrary] = useState({ items: [], pending: true });
-  const [status, setStatus] = useState(null);
   const [refreshing, setRefreshing] = useState(true);
   const lastFetch = useRef(null);
   const refresh = useCallback(async () => {
@@ -80,16 +73,20 @@ function useLibrary() {
   }, [refresh]);
 
   useEffect(() => {
-    let timer, previous;
+    let timer, pendingJobs = 0, polling = false;
     const controller = new AbortController();
     async function poll() {
-      if (document.hidden) return;
+      if (document.hidden || polling) return;
       clearTimeout(timer);
+      polling = true;
       const next = await fetchSystemStatus(controller.signal).catch(() => null);
+      polling = false;
       if (controller.signal.aborted) return;
-      setStatus(next);
-      if (previous?.transcoding && previous.transcoding !== next?.transcoding && next) refresh();
-      previous = next;
+      // Keep the last known count through outages. Only completions affect the library.
+      if (next) {
+        if (next.transcoding < pendingJobs) refresh();
+        pendingJobs = next.transcoding;
+      }
       timer = setTimeout(poll, next?.transcoding ? 5000 : 30000);
     }
     poll();
@@ -100,7 +97,7 @@ function useLibrary() {
       document.removeEventListener('visibilitychange', poll);
     };
   }, [refresh]);
-  return { library, refreshing, status, refresh };
+  return { library, refreshing, refresh };
 }
 
 function reorder(list) {
@@ -113,7 +110,7 @@ function reorder(list) {
 }
 
 export default function App() {
-  const { library, refreshing, status, refresh } = useLibrary();
+  const { library, refreshing, refresh } = useLibrary();
   const [session, setSession] = useState([]);
   const [selection, setSelection] = useState({ kind: 'audio', request: 0 });
   const [queues, setQueues] = useState({});
@@ -210,10 +207,10 @@ export default function App() {
     disabled: !!drawer, onEnded: () => advance(1, true), onNext, onPrev, transportRef, onOpen };
   const common = { current, playing, onPlay: play, favorites, favorite, onOpen };
   return <div id="top">
-    <Header {...{ music, onOpen, status, switchRoom, pending }} offline={library.offline}/>
+    <Header {...{ music, onOpen, switchRoom }}/>
     <main className="wrap">
       <div ref={screen} className={'screening' + (!music && theater ? ' is-theater' : '')}>
-        {pending ? <div className="waiting-room" role="status"><Icon name="disc" size={34}/>正在读取曲库…</div>
+        {pending ? <div className="waiting-room" role="status" aria-label="加载中"><Icon name="refresh" size={22}/></div>
           : music ? <AudioStage {...controls} mode={mode} setMode={setMode}
           liked={favorites.has(current?.id)} onLike={() => favorite(current)}/>
           : <Suspense fallback={<div className="cinema"/>}>
@@ -225,8 +222,8 @@ export default function App() {
           onLyrics={serverItems.includes(current) ? () => setDrawer({initialTab:'manage', lyricsId:current.id}) : null}
           admin={!!adminKey}/>}
       </div>
-      {!pending && <MediaShelf {...common} {...{ items, refreshing, kind, status }}
-        categories={library.categories} offline={library.offline} onRefresh={refresh}
+      {!pending && <MediaShelf {...common} {...{ items, refreshing, kind }}
+        categories={library.categories} onRefresh={refresh}
         onToggle={() => transportRef.current?.toggle()}
         canEdit={item => !!adminKey && serverItems.includes(item)}
         onManage={action => setDrawer({ initialTab:'manage', ...action })}
@@ -237,7 +234,7 @@ export default function App() {
     </main>
     <Colophon />
     <MiniDock {...{ screen, transportRef, current, playing, onNext, toTop }}/>
-    {drawer && <Suspense fallback={<div role="status" className="loading-hub">正在打开上传中心…</div>}>
+    {drawer && <Suspense fallback={<div role="status" className="loading-hub" aria-label="加载中"><Icon name="refresh" size={22}/></div>}>
       <MediaDrawer {...drawer} adminKey={adminKey} onAdminKey={changeKey}
         items={serverItems} offline={library.offline} onPlay={play} onSession={play}
         onClose={() => setDrawer(null)} onRefresh={refresh} />

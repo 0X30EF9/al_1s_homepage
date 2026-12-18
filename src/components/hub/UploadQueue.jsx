@@ -22,33 +22,29 @@ const UploadRow = memo(function UploadRow({ row, tracks, busy, setRows, retry, o
     <div className="md-split">
       <div className="md-item">
         <strong title={file.name}>{file.name}</strong>
-        <span>
-          {done ? '已完成' : status === 'sending' ? '上传中' : lyrics ? '同步歌词' : file.size > 2 * 1024 * 1024 ? '分片上传' : '直接上传'}
-          {' · '}{mb(file.size)} MB
-        </span>
+        {!progress && <span>{done && '已完成 · '}{mb(file.size)} MB</span>}
       </div>
       {done && item?.streamUrl && <button disabled={busy} type="button" onClick={() => onPlay(item)}>
-        <Icon name="play" size={13} />立即播放
+        <Icon name="play" size={13} />播放
       </button>}
       {error && <button type="button" disabled={!retry || (lyrics && !tracks.some(track => track.id === target))}
         onClick={() => retry([row])}>重试</button>}
-      {!busy && <button type="button" aria-label={'移除 ' + file.name} title="移出上传队列" onClick={remove}>
+      {!busy && <button type="button" aria-label={'移除 ' + file.name} title="移除" onClick={remove}>
         <Icon name="x" size={16} />
       </button>}
     </div>
-    {error && <p className="md-error">{error}</p>}
+    {error && <p role="alert">{error}</p>}
     {!done && status !== 'sending' && (lyrics ?
-      <label className="md-attachment">关联曲目
+      <label className="md-attachment">替换歌词
         <select value={target} disabled={busy} onChange={event => patch({ target: event.target.value })}>
-          <option value="">选择曲库中的歌曲</option>
+          <option value="">{tracks.length ? '选择曲目' : '暂无曲目'}</option>
           {tracks.map(track => <option key={track.id} value={track.id}>
             {[track.title, track.artist, track.album].filter(Boolean).join(' · ')}
           </option>)}
         </select>
-        <small>选择后会替换这首歌原有的歌词。</small>
       </label> :
       <details className="md-tags">
-        <summary>标题、艺术家、专辑与分类</summary>
+        <summary>编辑信息</summary>
         <fieldset disabled={busy}>
           <Metadata item={row.metadata} onChange={event => patch({
             metadata: { ...row.metadata, [event.target.name]: event.target.value.trim() },
@@ -60,7 +56,7 @@ const UploadRow = memo(function UploadRow({ row, tracks, busy, setRows, retry, o
       <div className="md-split">
         <strong>{percent}%</strong>
         <span>{mb(progress.loaded)} / {mb(file.size)} MB</span>
-        <span>{percent === 100 ? '正在入库' : Math.round(progress.speed / 1000) + ' KB/s'}</span>
+        <span>{percent === 100 ? '入库中' : Math.round(progress.speed / 1000) + ' KB/s'}</span>
       </div>
       <progress aria-label={file.name + ' 上传进度'} value={progress.loaded} max={file.size} />
     </div>}
@@ -92,7 +88,7 @@ export default function UploadQueue({ items, unlock, adminKey, busy, run, onRefr
       added.push({ id: ++counter.current, file, lyrics: ext === 'lrc', target: '', metadata: {}, status: 'pending' });
     }
     setRows(list => [...list, ...added]);
-    setNotice(added.length < files.length ? { error: '已跳过空文件或不支持的格式。' } : null);
+    setNotice(added.length < files.length ? { error: '已跳过无效文件' } : null);
   }
 
   async function transfer(batch) {
@@ -118,7 +114,7 @@ export default function UploadQueue({ items, unlock, adminKey, busy, run, onRefr
           patchRow(setRows, row.id, { status: 'done', item, progress: null });
         } catch (error) {
           patchRow(setRows, row.id, { status: 'failed', progress: null,
-            error: abort.signal.aborted ? '已取消上传' : error.message });
+            error: abort.signal.aborted ? '已取消' : error.message });
           if ([401, 403].includes(error.status)) throw error;
           failed++;
         }
@@ -138,9 +134,9 @@ export default function UploadQueue({ items, unlock, adminKey, busy, run, onRefr
         }
       }
     }
-    if (abort.signal.aborted) setNotice({ success: '队列已停止，未完成的文件可重新上传。' });
-    else if (failed) setNotice({ error: '部分文件上传失败，可在队列中重试。' });
-    else setNotice({ success: '已完成 ' + completed.length + ' 个文件。' });
+    if (abort.signal.aborted) setNotice({ success: '已取消上传' });
+    else if (failed) setNotice({ error: failed + ' 项上传失败' });
+    else setNotice({ success: '已上传 ' + completed.length + ' 项' });
   }
 
   const start = batch => {
@@ -157,21 +153,18 @@ export default function UploadQueue({ items, unlock, adminKey, busy, run, onRefr
         accept={extensions.map(ext => '.' + ext).join(',')}
         onChange={event => { choose(event.target.files); event.target.value = ''; }} />
       <Icon name="upload" size={25} />
-      <strong>拖入文件，或点击选择</strong>
-      <span>{extensions.join('  ').toUpperCase()}</span>
+      <strong>拖入或选择文件</strong>
     </label>
     {!!rows.length && <ul className="md-list md-transfers">
       {rows.map(row => <UploadRow key={row.id} {...{ row, tracks, busy, setRows, onPlay }}
         retry={busy || !adminKey ? null : start} />)}
     </ul>}
-    {waiting.length !== jobs.length && <p>请为歌词选择已有曲目。新歌上传后即可关联。</p>}
     <div className="md-actions">
-      <p>超过 2 MB 的文件按 1 MB 分片，逐个上传。</p>
       {controller.current ?
-        <button className="md-secondary" onClick={() => controller.current?.abort()}>取消上传</button> :
+        <button className="md-secondary" onClick={() => controller.current?.abort()}>取消</button> :
         <button className="md-primary" disabled={busy || !adminKey || !jobs.length}
           onClick={() => start(jobs)}>
-          <Icon name="upload" size={16} />开始上传{jobs.length ? ' (' + jobs.length + ')' : ''}
+          <Icon name="upload" size={16} />上传{jobs.length ? ' (' + jobs.length + ')' : ''}
         </button>}
     </div>
   </div>;

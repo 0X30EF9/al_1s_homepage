@@ -48,22 +48,11 @@
   background: linear-gradient(#000b, #0004 54%, transparent);
   border-radius: inherit;
 }
-.title-block { min-width: 0; text-shadow: 0 1px 6px #0007; }
-.title-block h1 {
+.upper h1 {
+  min-width: 0; text-shadow: 0 1px 6px #0007;
   font: 600 clamp(19px, 2.48cqw, 36px)/1.32 var(--sans);
   letter-spacing: .02em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.subline {
-  display: flex; gap: 10px; align-items: center; margin-top: 9px;
-  color: #e0dcd6; font: 400 clamp(12px, 1.36cqw, 16px)/1.5 var(--mono),var(--sans);
-}
-.subline span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tech {
-  font: 500 clamp(10px, 1.15cqw, 14px)/1.4 var(--mono);
-  padding: 1px 5px; white-space: nowrap;
-  background: #15131161; border: 1px solid #ffffff45; color: var(--ink); border-radius: 4px;
-}
-.tech.live { background: var(--accent); border: none; color: white; }
 .control {
   display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; flex-shrink: 0; border-radius: 6px;
@@ -172,8 +161,7 @@
   .compact-controls { display: flex; }
   .hud { padding-inline: 15px; }
   .upper { padding-top: 13px; }
-  .title-block h1 { font-size: 16px; }
-  .subline { margin-top: 5px; font-size: 11px; gap: 6px; }
+  .upper h1 { font-size: 16px; }
   .center-play { width: 50px; }
   .lower { padding-bottom: 6px; }
   .scrub { margin-bottom: 0; height: 20px; }
@@ -183,8 +171,7 @@
 @container (max-width: 490px) {
   .skips, .upper .control span { display: none; }
   .upper .control { background: none; border: 0; padding: 0 5px; }
-  .title-block h1 { font-size: 14px; }
-  .tech { font-size: 9px; }
+  .upper h1 { font-size: 14px; }
   .counter { font-size: 11px; margin-left: 7px; }
   .volume-group { gap: 0; }
   .volume-group input { width: 36px; }
@@ -206,6 +193,5 @@
   .transport .control { min-width: 28px; padding-inline: 3px; }
   .counter { font-size: 10px; margin-left: 3px; }
   .upper { padding-top: 7px; }
-  .subline { margin-top: 2px; }
   .center-play { width: 36px; }
 }

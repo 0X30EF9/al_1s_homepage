@@ -88,7 +88,6 @@
 .deck button:disabled { opacity: .45; }
 .deck button:enabled:active { scale: .95; }
 .now-label, .chain, .time-readout, .transport-row, .audio-tools, .level { display: flex; align-items: center; }
-.now-label { gap: 11px; color: var(--accent); font: 500 11px var(--mono); letter-spacing: .17em; }
 .spectrum { width: 62px; height: 23px; }
 .now-label .like { width: 34px; height: 34px; margin: 0 -6px 0 auto; }
 .like[aria-pressed=false] { color: #b7b0a9; }
@@ -103,12 +102,11 @@
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .byline span { font-family: var(--mono); color: #8c847a; margin-inline: 10px; }
-.chain { gap: 12px; margin-top: 14px; font-size: 11px; color: #b1a599; }
+.chain { margin-top: 14px; }
 .chain .selector > button {
   border-radius: 5px; padding: 4px 8px; color: #e1c1a5;
-  font: 500 11px/1.5 var(--mono); border: 1px solid #e7a36b38; background: #cf894311;
+  font: 500 11px/1.5 var(--mono), var(--sans); border: 1px solid #e7a36b38; background: #cf894311;
 }
-.chain .selector > button svg:first-child { color: #f2a678; }
 .selector { position: relative; }
 .selector .choices {
   position: absolute; min-width: 132px; z-index: 5;
@@ -117,9 +115,7 @@
   box-shadow: 0 12px 30px #0008; padding: 6px;
 }
 .selector[data-align=right] .choices { right: 0; left: auto; translate: none; }
-.selector[data-align=left] .choices { left: 0; top: calc(100% + 8px); bottom: auto; translate: none; min-width: 174px; }
-.choices small { font-size: 11px; color: #a6a09a; display: block; }
-.choices > small { padding: 5px 10px 7px; }
+.selector[data-align=left] .choices { left: 0; top: calc(100% + 8px); bottom: auto; translate: none; min-width: 110px; }
 .choices button {
   width: 100%; padding: 8px 10px; font: 13px var(--sans);
   color: var(--ink); text-align: left; border-radius: 5px; justify-content: space-between; white-space: nowrap;
@@ -186,14 +182,13 @@
   .record-toggle button { font-size: 11px; padding-inline: 11px; line-height: 23px; }
   .deck { width: min(100%, 450px); margin-inline: auto; }
   .deck h1 { margin: 1px 0 5px; font-size: 45px; padding-right: 32px; }
-  .now-label { font-size: 10px; }
   .spectrum { width: 47px; height: 18px; }
   .now-label .like { position: absolute; right: 3px; top: 26px; }
   .byline { font-size: 14px; }
   .timeline { margin-top: 15px; margin-bottom: 9px; }
   .waveform { height: 45px; }
   .time-readout { font-size: 11px; margin-top: 5px; }
-  .chain { margin-top: 10px; gap: 8px; }
+  .chain { margin-top: 10px; }
   .chain .selector > button { font-size: 10px; }
   .audio-tools { margin-top: 16px; padding-top: 9px; }
 }

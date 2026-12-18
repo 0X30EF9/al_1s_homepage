@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
 import TrackArt from './TrackArt';
-import { timecode, formatLabel, fileSize } from '../utils/media';
-import { audioOptions } from '../utils/quality';
+import { timecode, formatLabel } from '../utils/media';
 import '../styles/shelf.css';
 
 const filters = [
@@ -20,18 +19,6 @@ function matches(item, group, liked) {
     case 'liked': return liked.has(item.id);
     default: return true;
   }
-}
-
-function Badge({ item }) {
-  const state = item.transcodeStatus || item.transcode?.status || item.status;
-  const busy = /^(pending|queued|transcoding|processing|running)$/i.test(state);
-  const options = item.kind === 'audio' && audioOptions(item);
-  const kbps = options && (options.find(o => o.id === '192') || options[0])?.kbps;
-  const format = formatLabel(item);
-  return <span className="shelf-tags">
-    <span>{format}{kbps && options[0]?.id !== 'original' ? ' → ' + kbps + 'k' : ''}</span>
-    {busy && <b>转码中</b>}
-  </span>;
 }
 
 function LibraryItem({ item, index, current, playing, onPlay, onManage, canEdit, favorite, favorites, onAdd, onToggle, grid }) {
@@ -54,11 +41,10 @@ function LibraryItem({ item, index, current, playing, onPlay, onManage, canEdit,
     </button>
     <button className="track-main" onClick={start} title={item.title}>
       <TrackArt item={item} large={grid}/>
-      <span><strong>{item.title}</strong><small>{[item.artist || item.subtitle || item.category ||
-        (item.kind === 'audio' ? '未知艺人' : '视频'), grid && fileSize(item.sizeBytes)].filter(Boolean).join(' · ')}</small></span>
+      <span><strong>{item.title}</strong><small>{item.artist || item.subtitle || item.category}</small></span>
     </button>
     <span className="track-album">{item.album || item.category || '—'}</span>
-    <Badge item={item}/>
+    <span className="track-format">{formatLabel(item)}</span>
     <span className="track-time">{item.live ? 'LIVE' : item.duration > 0 ? timecode(item.duration) : '–:––'}</span>
     <div className="track-actions">
       <button className="like" aria-label={(liked ? '取消喜欢 ' : '喜欢 ') + item.title} aria-pressed={liked}
@@ -74,7 +60,7 @@ function LibraryItem({ item, index, current, playing, onPlay, onManage, canEdit,
   </li>;
 }
 
-export default function MediaShelf({ items, kind, status, categories = [], offline, onRefresh, refreshing, ...props }) {
+export default function MediaShelf({ items, kind, categories = [], onRefresh, refreshing, ...props }) {
   const [group, setGroup] = useState(kind);
   const [grid, setGrid] = useState(kind === 'video');
   const [query, setQuery] = useState('');
@@ -98,7 +84,7 @@ export default function MediaShelf({ items, kind, status, categories = [], offli
 
   return <section className="library" aria-label="媒体库">
     <header className="library-head">
-      <h2>资料库 <em>Library</em></h2>
+      <h2>资料库</h2>
       <div className="filters" aria-label="曲库分类">
         {filters.map(([id, name]) => <button key={id} onClick={() => select(id)} aria-pressed={id === group}>{name}</button>)}
         {!!categories.length && <select aria-label="曲库分类" value={selected}
@@ -109,7 +95,7 @@ export default function MediaShelf({ items, kind, status, categories = [], offli
       </div>
       <div className="library-tools">
         <label><Icon name="search" size={16}/><input type="search" value={query} aria-label="搜索曲库"
-          placeholder="歌曲、艺人、专辑" onChange={event => { setLimit(50); setQuery(event.target.value); }}/></label>
+          placeholder="搜索" onChange={event => { setLimit(50); setQuery(event.target.value); }}/></label>
         <div role="group" aria-label="显示方式">
           <button title="列表视图" aria-label="列表视图" aria-pressed={!grid} onClick={() => setGrid(false)}><Icon name="list" size={18}/></button>
           <button title="网格视图" aria-label="网格视图" aria-pressed={grid} onClick={() => setGrid(true)}><Icon name="grid" size={17}/></button>
@@ -117,12 +103,9 @@ export default function MediaShelf({ items, kind, status, categories = [], offli
         <button aria-label="刷新曲库" title="刷新曲库" className="reload" disabled={refreshing} onClick={onRefresh}><Icon name="refresh" size={16}/></button>
       </div>
     </header>
-    <p className="mobile-status">{status ? (status.ffmpegReady ? 'FFmpeg 就绪' : 'FFmpeg 未就绪') +
-      ' · ' + status.bandwidthMbps + ' Mbps ABR' + (status.transcoding ? ' · 转码中 ' + status.transcoding : '')
-      : offline ? '离线试听 · 3 Mbps 省流模式' : '曲库在线 · 3 Mbps'}</p>
     {!!tracks.length && !grid && <div className="track table-head" aria-hidden="true">
       <span>#</span><span>标题 / 艺人</span><span className="track-album">专辑</span>
-      <span className="shelf-tags">音质</span><span className="track-time">时长</span><span>操作</span>
+      <span className="track-format">格式</span><span className="track-time">时长</span><span>操作</span>
     </div>}
     <ol className={grid ? 'track-grid' : 'track-list'}>
       {tracks.slice(0, limit).map((item, index) =>
@@ -130,7 +113,7 @@ export default function MediaShelf({ items, kind, status, categories = [], offli
     </ol>
     {tracks.length > limit && <button className="more-tracks" onClick={() => setLimit(n => n + 50)}>加载更多</button>}
     {!tracks.length && <div className="no-results" role="status">
-      <p>{query ? '没有匹配的媒体' : group === 'liked' ? '点击爱心即可收藏曲目' : '这个分类还没有内容'}</p>
+      <p>{query ? '无结果' : group === 'liked' ? '暂无收藏' : group === 'video' ? '暂无视频' : '暂无曲目'}</p>
       <button onClick={() => { setQuery(''); select('all'); }}>查看全部</button>
       <button onClick={props.onOpen}>上传 / 网盘</button>
     </div>}

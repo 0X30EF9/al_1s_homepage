@@ -78,7 +78,7 @@ export default function useMediaEngine(videoRef, item, playRequest) {
         if (signal.aborted) return;
         // Autoplay may require a second gesture, and switching tracks aborts pending plays.
         if (reason.name === 'NotAllowedError' || reason.name === 'AbortError') return;
-        if (!video.error) fail('无法开始播放，请检查媒体格式');
+        if (!video.error) fail('无法开始播放');
       });
     }
 
@@ -105,7 +105,7 @@ export default function useMediaEngine(videoRef, item, playRequest) {
     }
 
     function recoverMedia() {
-      if (mediaRetried) return fail('媒体解码失败，请重试或更换播放源');
+      if (mediaRetried) return fail('视频解码失败');
       mediaRetried = true;
       setLoading(true);
       const position = video.currentTime;
@@ -117,11 +117,11 @@ export default function useMediaEngine(videoRef, item, playRequest) {
       if (!video.error || failed) return;
       if (hls) return recoverMedia();
       const messages = {
-        2: '网络连接中断，请检查网络后重试',
-        3: '媒体解码失败，请检查文件编码',
-        4: '播放源不可用或浏览器不支持此格式',
+        2: '网络中断',
+        3: '视频解码失败',
+        4: '播放源或格式不可用',
       };
-      fail(messages[video.error.code] || '媒体加载失败，请重试');
+      fail(messages[video.error.code] || '视频加载失败');
     }
 
     const ready = () => setLoading(false);
@@ -163,7 +163,7 @@ export default function useMediaEngine(videoRef, item, playRequest) {
       if (signal.aborted) return;
       if (!Hls.isSupported()) {
         if (video.canPlayType(nativeHls)) return attachNative();
-        return fail('当前浏览器不支持 HLS 播放');
+        return fail('不支持 HLS 播放');
       }
       hls = new Hls(hlsConfig);
       instance.current = hls;
@@ -184,7 +184,7 @@ export default function useMediaEngine(videoRef, item, playRequest) {
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
           const status = data.response?.code;
           if (networkRetried || [401, 403, 404, 410].includes(status)) {
-            return fail('HLS 连接失败，请检查地址、网络或跨域权限');
+            return fail('视频连接失败');
           }
           networkRetried = true;
           setLoading(true);
@@ -195,7 +195,7 @@ export default function useMediaEngine(videoRef, item, playRequest) {
           }, 800);
           return;
         }
-        fail('HLS 播放失败，请检查播放源');
+        fail('视频播放失败');
       });
       hls.loadSource(url);
       hls.attachMedia(video);
@@ -205,7 +205,7 @@ export default function useMediaEngine(videoRef, item, playRequest) {
       import('hls.js').then(attachHls).catch(() => {
         if (signal.aborted) return;
         if (!hls && video.canPlayType(nativeHls)) attachNative();
-        else fail('HLS 播放组件加载失败，请重试');
+        else fail('播放器加载失败');
       });
     } else {
       attachNative();

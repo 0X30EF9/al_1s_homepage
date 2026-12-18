@@ -24,7 +24,7 @@ export function audioOptions(item) {
       || Number(url.match(/(?:^|[\/_-])(?:aac[-_]?)?(96|192)k?\.(?:aac|m4a|mp3)/i)?.[1]);
     if (rate !== 96 && rate !== 192) continue;
     variants[rate] = {
-      id: String(rate), label: rate === 96 ? '极速 96k' : '高品 192k',
+      id: String(rate), label: rate + 'k',
       url: mediaUrl(url), codec: String(entry.codec || 'AAC').toUpperCase(), kbps: rate,
     };
   }
@@ -32,7 +32,7 @@ export function audioOptions(item) {
   if (original) {
     const codec = String(item.codec || item.format || 'audio').toUpperCase();
     options.push({
-      id: 'original', label: /FLAC|WAV|ALAC|PCM/.test(codec) ? '无损原音' : '原始音质',
+      id: 'original', label: '原音',
       url: mediaUrl(original), codec, kbps: kbps(item.bitrateKbps ?? item.kbps ?? item.bitrate),
     });
   }

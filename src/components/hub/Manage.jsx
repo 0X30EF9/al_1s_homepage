@@ -24,7 +24,7 @@ function Editor({ item, lyricsOnly, cancel, commit, adminKey }) {
     fetchLyrics({ lyricsUrl, lyrics: inline }, abort.signal).then(text => {
       if (!abort.signal.aborted) setLyrics(text);
     }).catch(() => {
-      if (!abort.signal.aborted) setError('未能读取已有歌词，直接保存新歌词将覆盖原内容。');
+      if (!abort.signal.aborted) setError('读取失败，保存将覆盖原歌词');
     }).finally(() => {
       if (!abort.signal.aborted) setLoading(false);
     });
@@ -52,23 +52,23 @@ function Editor({ item, lyricsOnly, cancel, commit, adminKey }) {
   function submit(event) {
     const data = fields(event);
     if (lyricsOnly) {
-      commit(() => saveLyrics(adminKey, item.id, lyrics.trim()), '歌词已保存。');
+      commit(() => saveLyrics(adminKey, item.id, lyrics.trim()), '已保存');
     } else {
       if (dirty) data.lyrics = lyrics.trim();
-      commit(() => updateItem(adminKey, item.id, data), '已保存曲目信息。');
+      commit(() => updateItem(adminKey, item.id, data), '已保存');
     }
   }
 
   return <form ref={form} onSubmit={submit} className="md-stack">
-    <h3>{lyricsOnly ? '同步歌词' : '编辑信息'}<small>{item.title}</small></h3>
+    <h3>{lyricsOnly ? item.title : '编辑信息'}</h3>
     {!lyricsOnly && <Metadata required item={item} />}
     {!showLyrics && item.kind === 'audio' && <button type="button" className="md-secondary"
-      onClick={() => setShowLyrics(true)}>编辑同步歌词</button>}
+      onClick={() => setShowLyrics(true)}>编辑歌词</button>}
     {showLyrics && <div>
       <div className="md-split">
-        <label htmlFor="md-lrc">同步歌词</label>
+        <label htmlFor="md-lrc">歌词</label>
         <label className="md-pick-lrc">
-          <Icon name="upload" size={14} />导入 .lrc
+          <Icon name="upload" size={14} />导入 LRC
           <input type="file" accept=".lrc" disabled={loading} onChange={event => {
             load(event.target.files[0]);
             event.target.value = '';
@@ -77,14 +77,12 @@ function Editor({ item, lyricsOnly, cancel, commit, adminKey }) {
       </div>
       <textarea id="md-lrc" rows="8" value={lyrics} readOnly={loading} spellCheck="false"
         onChange={event => edit(event.target.value)}
-        placeholder={loading ? '正在读取歌词…' : '粘贴 LRC 歌词，例如 [00:12.50] 第一行歌词'} />
+        placeholder={loading ? '读取中…' : '粘贴歌词'} />
       {error && <p role="alert">{error}</p>}
     </div>}
     <div className="md-actions">
       <button type="button" onClick={cancel}>取消</button>
-      <button className="md-primary" disabled={loading || (lyricsOnly && !dirty)}>
-        {lyricsOnly ? '保存歌词' : '保存修改'}
-      </button>
+      <button className="md-primary" disabled={loading || (lyricsOnly && !dirty)}>保存</button>
     </div>
   </form>;
 }
@@ -113,8 +111,8 @@ export default function Manage({ items, editId, lyricsId, deleteId, adminKey, ru
   if (active) return <fieldset disabled={busy}>
     {selection.action === 'delete' ?
       <ConfirmRemove onCancel={() => change()}
-        onConfirm={() => commit(() => deleteItem(adminKey, active.id), '已从曲库删除。')}>
-        确认从服务器曲库永久删除《{active.title}》？
+        onConfirm={() => commit(() => deleteItem(adminKey, active.id), '已删除')}>
+        永久删除《{active.title}》？
       </ConfirmRemove> :
       <Editor item={active} lyricsOnly={selection.action === 'lyrics'} {...{ commit, adminKey }}
         cancel={() => change()} />}
@@ -127,11 +125,11 @@ export default function Manage({ items, editId, lyricsId, deleteId, adminKey, ru
     <label>
       <span className="md-url">
         <Icon name="search" size={16} />
-        <input type="search" value={query} aria-label="搜索服务器曲库" placeholder="搜索曲目、艺术家、专辑或分类"
+        <input type="search" value={query} aria-label="搜索曲库" placeholder="搜索"
           onChange={event => { setQuery(event.target.value); setLimit(50); }} />
       </span>
     </label>
-    {!visible.length ? <p>{items.length ? '没有匹配的曲目。' : '暂无可管理的媒体。'}</p> :
+    {!visible.length ? <p>{items.length ? '无匹配曲目' : '暂无曲目'}</p> :
       <ul className="md-list">{visible.slice(0, limit).map(item => <li key={item.id} className="md-split">
         <div className="md-item">
           <strong title={item.title}>{item.title}</strong>

@@ -64,12 +64,11 @@
 .room-row .art { flex: none; width: 42px; height: 42px; border-radius: 5px; }
 .room-name { min-width: 0; flex: 1; }
 .room-name strong { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 500; }
-.room-name strong > span:last-child, .room-name small, .room-info small {
+.room-name strong > span:last-child, .room-name small {
   display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
 }
 .room-name small { font-size: 12px; color: #a09c96; margin-top: 2px; }
 .room-info { max-width: 30%; text-align: right; color: #c1bdb6; font: 12px/1.5 var(--mono); }
-.room-info small { font-size: 10px; color: var(--muted); margin-top: 3px; }
 .room-meter { display: flex; flex: none; align-items: end; gap: 2px; height: 13px; }
 .room-meter i {
   width: 2px; height: 100%; transform-origin: bottom; border-radius: 2px;
