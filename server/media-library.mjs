@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { createTranscoder } from './transcoder.mjs';
+import { createTranscoder, PROBE_VERSION } from './transcoder.mjs';
 import {
-  atomicWrite, checkedDir, digest, extension, fail, fileInfo, json, limitedBody,
-  metadata, mimeTypes, validName, vaultPath,
+  atomicWrite, checkedDir, digest, extension, fail, fileInfo, fingerprint, json, limitedBody,
+  metadata, mimeTypes, nonEmpty, parseMediaName, validName, vaultPath,
 } from './media-utils.mjs';
 
 const LYRICS_LIMIT = 256 * 1024;
@@ -129,9 +129,16 @@ function hashOf(key) {
   return digest(key).toString('hex').slice(0, 32);
 }
 
-function fingerprint(filename, info) {
-  const signature = info.size + ':' + info.mtimeMs;
-  return { signature, hash: hashOf(filename + '\0' + signature) };
+function applyVaultEdits(meta, edits) {
+  // Old upload forms stored unintentional blanks. Only PATCH records a clear.
+  const cleared = new Set(meta.clearedFields);
+  for (const [key, value] of Object.entries(edits)) {
+    if (value === '') cleared.add(key);
+    else cleared.delete(key);
+  }
+  if (cleared.size) meta.clearedFields = [...cleared];
+  else delete meta.clearedFields;
+  Object.assign(meta, edits, { updatedAt: new Date().toISOString() });
 }
 
 function siblingName(filename) {
@@ -263,16 +270,27 @@ export function createLibrary({
     const mimeType = mimeTypes.get(format);
     const kind = mimeType.split('/')[0];
     const id = 'vault:' + filename;
-    const probe = meta.probe?.signature === signature && meta.probe.hash === hash
-      ? meta.probe : { transcodeStatus: transcoder.enqueue({
-        filename, file: vaultPath(mediaDir, filename), hash, signature, kind,
-      }) };
+    const cached = meta.probe?.signature === signature && meta.probe.hash === hash ? meta.probe : null;
+    const job = { filename, file: vaultPath(mediaDir, filename), hash, signature, kind };
+    let probe = cached;
+    if (!cached?.transcodeStatus) {
+      // A successful upload probe is already usable, even before encoding starts.
+      const prepared = cached?.probeVersion === PROBE_VERSION && cached.streams ? cached : undefined;
+      probe = { ...cached, transcodeStatus: transcoder.enqueue({ ...job, prepared }) };
+    } else if ((cached.probeVersion ?? 0) < PROBE_VERSION) {
+      transcoder.enqueue({ ...job, refresh: cached });
+    }
+    const parsed = parseMediaName(filename, meta.connectorPath);
+    function field(key, fallback) {
+      const explicit = nonEmpty(meta[key]);
+      if (explicit || meta.clearedFields?.includes(key)) return explicit;
+      return nonEmpty(probe[key]) || fallback;
+    }
     const hasLyrics = lyricsIndex ? lyricsIndex(id, filename) : Boolean(await lyricsFile(id, filename));
     return present({
       id, source: 'vault', filename, kind, format, mimeType, sizeBytes: info.size,
-      title: meta.title ?? (probe.title || path.parse(filename).name),
-      artist: meta.artist ?? probe.artist ?? '', album: meta.album ?? probe.album ?? '',
-      subtitle: meta.subtitle ?? '', category: meta.category ?? (kind === 'audio' ? '音频' : '视频'),
+      title: field('title', parsed.title), artist: field('artist', parsed.artist), album: field('album', parsed.album),
+      subtitle: meta.subtitle ?? '', category: field('category', kind === 'audio' ? '音频' : '视频'),
       streamUrl: apiPrefix + '/stream/' + encodeURIComponent(filename),
       poster: meta.poster, live: meta.live ?? false, createdAt: info.mtime.toISOString(),
     }, probe, hasLyrics);
@@ -334,8 +352,9 @@ export function createLibrary({
     const kind = mimeTypes.get(format).split('/')[0];
     return addRemote({
       id: 'remote:' + randomUUID(), kind, format, filename, connectorId, connectorPath,
-      streamUrl, sizeBytes: sizeBytes ?? 0, title: path.parse(filename).name, category: '云盘',
-      ...metadata(fields), createdAt: new Date().toISOString(),
+      streamUrl, sizeBytes: sizeBytes ?? 0, category: '云盘',
+      ...parseMediaName(filename, connectorPath), ...metadata(fields, { omitBlank: true }),
+      createdAt: new Date().toISOString(),
     });
   }
 
@@ -357,7 +376,7 @@ export function createLibrary({
         const info = await fileInfo(file);
         if (edits) {
           const meta = draft.vaultMeta[filename] ??= {};
-          Object.assign(meta, edits, { updatedAt: new Date().toISOString() });
+          applyVaultEdits(meta, edits);
           return { result: { item: await describe(filename, info, meta) } };
         }
         // Keep the bytes recoverable until the catalog rename succeeds.

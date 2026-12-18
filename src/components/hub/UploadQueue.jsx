@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { saveLyrics, uploadFileChunked } from '../../api/mediaApi';
+import { isAudioFilename, parseFilenameMeta } from '../../utils/media';
 import Icon from '../Icon';
 import { Metadata, readLrc } from './Fields';
 
@@ -8,9 +9,16 @@ const mb = bytes => (bytes / 1_000_000).toFixed(2);
 
 // A progress event for one file shouldn't re-render the rest of the album.
 const UploadRow = memo(function UploadRow({ row, tracks, busy, setRows, retry, onPlay }) {
-  const { file, lyrics, target, status, progress, error, item } = row;
+  const { file, lyrics, target, status, progress, error, item, preview, metadata } = row;
   const ref = useRef(null);
   const done = status === 'done';
+  const title = preview && (item?.title || metadata.title || preview.title);
+  const details = [
+    preview && (item?.artist || metadata.artist || preview.artist),
+    preview && (item?.album || metadata.album || preview.album),
+    done && '已完成',
+    !progress && mb(file.size) + ' MB',
+  ].filter(Boolean).join(' · ');
   const percent = progress && Math.min(100, Math.floor(progress.loaded * 100 / file.size));
   const patch = update => patchRow(setRows, row.id, update);
   const remove = () => setRows(list => list.filter(entry => entry.id !== row.id));
@@ -21,8 +29,8 @@ const UploadRow = memo(function UploadRow({ row, tracks, busy, setRows, retry, o
   return <li ref={ref}>
     <div className="md-split">
       <div className="md-item">
-        <strong title={file.name}>{file.name}</strong>
-        {!progress && <span>{done && '已完成 · '}{mb(file.size)} MB</span>}
+        <strong title={file.name}>{title || file.name}</strong>
+        {details && <span title={details}>{details}</span>}
       </div>
       {done && item?.streamUrl && <button disabled={busy} type="button" onClick={() => onPlay(item)}>
         <Icon name="play" size={13} />播放
@@ -46,8 +54,8 @@ const UploadRow = memo(function UploadRow({ row, tracks, busy, setRows, retry, o
       <details className="md-tags">
         <summary>编辑信息</summary>
         <fieldset disabled={busy}>
-          <Metadata item={row.metadata} onChange={event => patch({
-            metadata: { ...row.metadata, [event.target.name]: event.target.value.trim() },
+          <Metadata autoParse={!!preview} item={metadata} onChange={event => patch({
+            metadata: { ...metadata, [event.target.name]: event.target.value.trim() },
           })} />
         </fieldset>
       </details>
@@ -85,7 +93,9 @@ export default function UploadQueue({ items, unlock, adminKey, busy, run, onRefr
     for (const file of files) {
       const ext = file.name.toLowerCase().split('.').pop();
       if (!extensions.includes(ext) || !file.size) continue;
-      added.push({ id: ++counter.current, file, lyrics: ext === 'lrc', target: '', metadata: {}, status: 'pending' });
+      // Only user edits belong in metadata. Embedded tags take precedence over this preview.
+      const preview = isAudioFilename(file.name) ? parseFilenameMeta(file.name) : null;
+      added.push({ id: ++counter.current, file, lyrics: ext === 'lrc', target: '', preview, metadata: {}, status: 'pending' });
     }
     setRows(list => [...list, ...added]);
     setNotice(added.length < files.length ? { error: '已跳过无效文件' } : null);
@@ -127,9 +137,13 @@ export default function UploadQueue({ items, unlock, adminKey, busy, run, onRefr
         const added = fresh.filter(entry => !known.has(entry.id));
         for (const row of completed) {
           if (row.lyrics) continue;
-          const match = row.item?.id ? fresh.find(entry => entry.id === row.item.id) :
-            added.find(entry => entry.fileName === row.file.name ||
-              entry.title === (row.metadata.title || row.file.name.replace(/\.[^.]+$/, '')));
+          let match = row.item?.id ? fresh.find(entry => entry.id === row.item.id) :
+            added.find(entry => (entry.fileName || entry.filename) === row.file.name);
+          if (!match && !row.item?.id) {
+            const title = row.metadata.title || row.preview?.title || row.file.name.replace(/\.[^.]+$/, '');
+            const candidates = added.filter(entry => entry.title === title);
+            if (candidates.length === 1) match = candidates[0];
+          }
           if (match) patchRow(setRows, row.id, { item: match });
         }
       }

@@ -3,8 +3,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, readdir, rename, rm, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  atomicWrite, checkedDir, decode, fail, fileInfo, json, limitedBody,
-  metadata, readJson, validName, vaultPath,
+  atomicWrite, checkedDir, decode, extension, fail, fileInfo, fingerprint, json, limitedBody,
+  metadata, mimeTypes, readJson, validName, vaultPath,
 } from './media-utils.mjs';
 
 const CHUNK_SIZE = 1024 * 1024;
@@ -60,25 +60,30 @@ async function* concatenate(dir, count) {
   }
 }
 
-export function createUploads({ mediaDir, cacheDir, catalog, maxBytes, describe }) {
+export function createUploads({ mediaDir, cacheDir, catalog, maxBytes, describe, probeUpload }) {
   const sessions = new Map();
   const pending = new Map();
   const uploads = path.join(cacheDir, 'uploads');
 
   // Single uploads, resumed sessions and cloud downloads share the same commit.
-  async function ingest({ filename, body, ...values }, expected) {
+  async function ingest({ filename, body, connectorPath, ...values }, expected) {
     const name = uploadName(filename);
-    const fields = metadata(values);
+    const fields = metadata(values, { omitBlank: true });
     await catalog.read();
     const part = path.join(mediaDir, '.' + name + '.' + randomBytes(8).toString('hex') + '.part');
     try {
       await writeFileExclusive(part, bounded(body, maxBytes, expected));
+      // Probe the completed, still-private file before taking the catalog lock.
+      const kind = mimeTypes.get(extension(name)).split('/')[0];
+      const probe = await probeUpload(part, kind);
       const result = await catalog.update(async draft => {
         const { filename, file } = await reserveName(mediaDir, name);
         try {
           await rename(part, file);
           const info = await fileInfo(file);
           const meta = { ...draft.vaultMeta[filename], ...fields, updatedAt: new Date().toISOString() };
+          if (probe) meta.probe = { ...probe, ...fingerprint(filename, info) };
+          if (connectorPath) meta.connectorPath = connectorPath;
           draft.vaultMeta[filename] = meta;
           return { result: { filename, info, meta }, rollback: () => unlink(file) };
         } catch (error) {
@@ -101,7 +106,7 @@ export function createUploads({ mediaDir, cacheDir, catalog, maxBytes, describe 
         || totalChunks < Math.ceil(sizeBytes / CHUNK_SIZE) || totalChunks > sizeBytes) {
       fail(400, '无效的分片参数');
     }
-    const fields = metadata(data);
+    const fields = metadata(data, { omitBlank: true });
     const uploadId = randomUUID();
     await mkdir(uploads, { recursive: true });
     const dir = path.join(await checkedDir(cacheDir, 'uploads'), uploadId);

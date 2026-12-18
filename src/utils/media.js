@@ -7,6 +7,31 @@ export const hlsConfig = {
   enableWorker: true,
 };
 
+export function isAudioFormat(format) {
+  return /^(mp3|wav|m4a|flac|aac|ogg|opus|alac)$/i.test(format);
+}
+
+export function isAudioFilename(filename) {
+  return isAudioFormat(filename?.match(/\.([a-z0-9]+)$/i)?.[1]);
+}
+
+export function parseFilenameMeta(filename) {
+  const base = (filename || '').split(/[\\/]/).pop().trim();
+  const stem = isAudioFilename(base) ? base.slice(0, base.lastIndexOf('.')).trim() : base;
+  // Only split spaced dashes so names like Jay-Z and song titles with hyphens survive.
+  const name = stem.replace(/^\d{1,3}[.．、](?:\s+|(?=[^\s\d]))/, '');
+  const suffix = name.match(/《([^《》]+)》$/);
+  const body = suffix ? name.slice(0, suffix.index).trim() : name;
+  const parts = body.split(/\s+[-–—－]\s+/);
+  const artist = parts.length > 1 ? parts.shift() : '';
+  const album = suffix && body ? suffix[1].trim() : parts.length > 1 ? parts.shift() : '';
+  return { title: parts.join(' - ') || name, artist, album };
+}
+
+export function artistAlbum({ artist, album }) {
+  return [artist?.trim(), album?.trim()].filter(Boolean).join(' · ');
+}
+
 export function isDemo(item) {
   return item?.id === 'local:teleop-demo' ||
     (item?.sizeBytes === 4241717 && /teleop-demo\.mp4(?:$|[?#])/i.test(item.fileName || item.streamUrl));

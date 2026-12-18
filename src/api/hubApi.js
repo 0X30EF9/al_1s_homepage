@@ -1,6 +1,16 @@
-import { api, encode, authHeaders, abortError, request, mediaItem, parseResponse } from './mediaClient';
+import { api, encode, authHeaders, abortError, request, mediaItem, parseResponse, urlFilename } from './mediaClient';
 
 const chunkBytes = 1024 * 1024;
+
+// An absent field lets the server use embedded tags or its filename parser.
+function optionalMetadata(metadata) {
+  const fields = {};
+  for (const [name, raw] of Object.entries(metadata || {})) {
+    const value = typeof raw === 'string' ? raw.trim() : raw;
+    if (value != null && value !== '') fields[name] = value;
+  }
+  return fields;
+}
 
 function remoteUrl(value) {
   let url;
@@ -16,11 +26,9 @@ function remoteUrl(value) {
 
 export function createSessionItem(value, title) {
   const url = remoteUrl(value);
-  let name = url.pathname.split('/').pop();
-  try { name = decodeURIComponent(name); } catch { /* Keep the original filename. */ }
   return mediaItem({
     id: `session:${crypto.randomUUID?.() ?? Date.now()}`, source: 'session',
-    title: title?.trim() || name || url.hostname, subtitle: url.hostname,
+    title, fileName: urlFilename(url.pathname) || url.hostname, subtitle: url.hostname,
     streamUrl: url.href, live: false,
   });
 }
@@ -33,8 +41,8 @@ export async function verifyAdmin(key) {
 }
 
 async function addUrl(path, key, { url, ...metadata }) {
-  const data = { ...metadata, url: remoteUrl(url).href };
-  return mediaItem(await request(path, { method: 'POST', key, data, timeout: 120000 }));
+  const data = { ...optionalMetadata(metadata), url: remoteUrl(url).href };
+  return mediaItem(await request(path, { method: 'POST', key, data, timeout: 120000 }), data);
 }
 
 export const saveStream = (key, data) => addUrl('/streams', key, data);
@@ -162,20 +170,23 @@ export async function uploadFileChunked(key, file, metadata = {}, onProgress, si
     onProgress?.({ loaded, total: file.size, speed: loaded / elapsed });
   };
   const headers = authHeaders(key);
+  const fields = optionalMetadata(metadata);
+  const fallback = { ...fields, fileName: file.name };
   if (file.size <= 2 * chunkBytes) {
     headers['X-File-Name'] = encode(file.name);
-    for (const name of ['Title', 'Subtitle', 'Artist', 'Album', 'Category']) {
-      headers['X-Media-' + name] = encode(metadata[name.toLowerCase()] || '');
+    for (const header of ['Title', 'Artist', 'Album', 'Subtitle', 'Category']) {
+      const value = fields[header.toLowerCase()];
+      if (value) headers['X-Media-' + header] = encode(value);
     }
     const data = await sendBlob('POST', '/upload', file, headers, report, signal);
     report(file.size);
-    return mediaItem(data);
+    return mediaItem(data, fallback);
   }
 
   const init = await request('/upload/init', {
     method: 'POST', key, signal,
     data: {
-      ...metadata, filename: file.name, fileName: file.name, size: file.size, sizeBytes: file.size,
+      ...fields, filename: file.name, fileName: file.name, size: file.size, sizeBytes: file.size,
       chunkSize: chunkBytes, totalChunks: Math.ceil(file.size / chunkBytes),
     },
   });
@@ -201,5 +212,5 @@ export async function uploadFileChunked(key, file, metadata = {}, onProgress, si
   const response = await request(`/upload/complete/${encode(id)}`, {
     method: 'POST', key, signal, timeout: 120000,
   });
-  return mediaItem(response);
+  return mediaItem(response, fallback);
 }

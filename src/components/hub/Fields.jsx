@@ -7,15 +7,16 @@ export function fields(event) {
     [name, /password|token|secretAccessKey/.test(name) ? value : value.trim()]));
 }
 
-export function Metadata({ item, onChange, titleOnly = false, required = false }) {
+export function Metadata({ item, onChange, titleOnly = false, required = false, autoParse = false }) {
+  const placeholder = autoParse ? '自动解析' : undefined;
   return <div className="md-fields" onChange={onChange}>
     <label>标题
       <input name="title" defaultValue={item?.title} required={required}
-        pattern={required ? '.*\\S.*' : undefined} placeholder={required ? undefined : '选填'} />
+        pattern={required ? '.*\\S.*' : undefined} placeholder={required ? undefined : placeholder || '选填'} />
     </label>
     {!titleOnly && <>
-      <label>艺术家<input name="artist" defaultValue={item?.artist} /></label>
-      <label>专辑<input name="album" defaultValue={item?.album} /></label>
+      <label>艺术家<input name="artist" defaultValue={item?.artist} placeholder={placeholder} /></label>
+      <label>专辑<input name="album" defaultValue={item?.album} placeholder={placeholder} /></label>
       <label>分类<input name="category" defaultValue={item?.category} /></label>
     </>}
   </div>;

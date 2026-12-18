@@ -1,3 +1,5 @@
+import { isAudioFormat, isAudioFilename, parseFilenameMeta } from '../utils/media';
+
 export const api = '/media-api';
 export const encode = encodeURIComponent;
 export const abortError = () => new DOMException('操作已取消', 'AbortError');
@@ -62,23 +64,44 @@ export async function request(path, { method = 'GET', key, data, signal, lyrics,
   }
 }
 
-export function mediaItem(raw) {
+const text = value => typeof value === 'string' ? value.trim() : '';
+
+export function urlFilename(url) {
+  const name = text(url).split(/[?#]/, 1)[0].split('/').pop();
+  try { return decodeURIComponent(name).trim(); }
+  catch { return name; }
+}
+
+export function mediaItem(raw, fallback = {}) {
   const item = raw?.item ?? raw;
   if (item?.id == null) return null;
   const hls = item.hlsUrl || item.hls?.url;
   const adaptive = item.kind !== 'audio' && hls && item.hls?.ready !== false &&
     !/^(pending|queued|transcoding|processing|failed)$/i.test(item.hls?.status || item.transcodeStatus);
   const streamUrl = mediaUrl((adaptive && hls) || item.streamUrl || item.url || item.originalUrl);
-  const extension = streamUrl?.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1];
+  const originalName = text(item.originalFileName) || text(item.originalFilename) || text(item.originalName) ||
+    text(fallback.fileName) || text(item.fileName) || text(item.filename);
+  const name = originalName || urlFilename(item.originalUrl || item.url || fallback.url || streamUrl);
+  const extension = name.match(/\.([a-z0-9]+)$/i)?.[1] ||
+    streamUrl?.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1];
   const format = adaptive ? 'hls' : (item.format || extension || 'media').toLowerCase();
+  const kind = item.kind || (isAudioFormat(format) ? 'audio' : 'video');
+  const title = text(item.title) || text(fallback.title);
+  const artist = text(item.artist) || text(fallback.artist);
+  const album = text(item.album) || text(fallback.album);
+  // Complete only missing tags. Opaque stream IDs aren't filenames.
+  const infer = kind === 'audio' && (!title || !artist || !album) && (originalName || isAudioFilename(name));
+  const parsed = infer ? parseFilenameMeta(name) : null;
   return {
     ...item, id: String(item.id), streamUrl,
-    title: item.title || item.fileName || '未命名媒体',
+    title: title || parsed?.title || originalName || '未命名媒体',
+    artist: artist || parsed?.artist || '',
+    album: album || parsed?.album || '',
     duration: Number(item.duration ?? item.durationSec ?? item.durationSeconds) || 0,
     poster: mediaUrl(item.poster || item.coverUrl),
     thumb: mediaUrl(item.thumb || item.thumbnailUrl),
     lyricsUrl: mediaUrl(item.lyricsUrl),
-    kind: item.kind || (/^(mp3|wav|m4a|flac|aac|ogg|opus)$/.test(format) ? 'audio' : 'video'),
+    kind,
     format: format === 'm3u8' ? 'hls' : format,
   };
 }

@@ -14,7 +14,7 @@ export async function fetchLibrary(signal) {
     const data = await request('/library', { signal, timeout: 6000 });
     const entries = Array.isArray(data) ? data : data?.items;
     if (!Array.isArray(entries)) throw new Error('曲库格式无效');
-    const items = entries.map(mediaItem).filter(item => item?.streamUrl);
+    const items = entries.map(entry => mediaItem(entry)).filter(item => item?.streamUrl);
     if (entries.length && !items.length) throw new Error('曲库缺少可用媒体地址');
     const names = Array.isArray(data.categories)
       ? data.categories.map(category => category?.name ?? category)

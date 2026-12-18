@@ -381,7 +381,7 @@ export function createConnectors({ connectorsFile, apiPrefix, maxBytes, mount, d
       const streamUrl = isDav(connector) ? apiPrefix + '/connectors/' + id + '/stream?path=' + encodeURIComponent(key) : url.href;
       const item = data.mode === 'mount'
         ? await mount({ ...fields, connectorId: id, connectorPath: key, filename, streamUrl, sizeBytes: 0 })
-        : await pull(url, fields, controller.signal, filename, authHeaders(connector));
+        : await pull(url, { ...fields, connectorPath: key }, controller.signal, filename, authHeaders(connector));
       return json(res, 201, { ok: true, item });
     }
     fail(404, '接口不存在');

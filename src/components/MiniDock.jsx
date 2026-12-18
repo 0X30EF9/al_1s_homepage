@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { observeTransport } from '../hooks/useMediaSession';
-import { timecode } from '../utils/media';
+import { artistAlbum, timecode } from '../utils/media';
 import TrackArt from './TrackArt';
 import Icon from './Icon';
 import '../styles/dock.css';
@@ -56,13 +56,14 @@ export default function MiniDock({ screen, transportRef, current, playing, onNex
 
   if (!visible || !current) return null;
   const audio = current.kind === 'audio';
+  const byline = artistAlbum(current) || (!audio && (current.subtitle || current.format?.toUpperCase()));
   return <aside className="mini-dock" aria-label="迷你播放器">
     <div className="mini-inner">
       <button className="mini-track" onClick={toTop} aria-label={'返回播放器 · ' + current.title}>
         <TrackArt item={current} />
         <span>
           <strong>{current.title}</strong>
-          <small>{current.artist || current.album || current.subtitle || current.format?.toUpperCase()}</small>
+          {byline && <small title={byline}>{byline}</small>}
         </span>
       </button>
       <button className="mini-toggle" aria-label={playing ? '暂停' : '播放'}

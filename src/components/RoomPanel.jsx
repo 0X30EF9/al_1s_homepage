@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchLyrics } from '../api/mediaApi';
-import { timecode } from '../utils/media';
+import { artistAlbum, timecode } from '../utils/media';
 import Icon from './Icon';
 import TrackArt from './TrackArt';
 import '../styles/panel.css';
@@ -122,13 +122,14 @@ function Queue({ queue, current, playing, onPlay, onShuffle, onClear, onRestore,
     <div className="room-scroll room-queue" ref={list}>
       {queue.map(item => {
         const active = item.id === current?.id;
+        const byline = artistAlbum(item) || (item.kind === 'video' && (item.subtitle || item.category));
         return <button key={item.id} className="room-row" aria-current={active} onClick={() => onPlay(item)}>
           <TrackArt item={item}/>
           <span className="room-name">
             <strong>{active && <span className="room-meter" data-playing={playing} aria-hidden="true">
               <i/><i/><i/><i/>
             </span>}<span title={item.title}>{item.title}</span></strong>
-            <small>{item.artist || item.album || item.subtitle || item.category}</small>
+            {byline && <small title={byline}>{byline}</small>}
           </span>
           <span className="room-info">
             {item.live ? 'LIVE' : item.duration > 0 ? timecode(item.duration) : '–:––'}

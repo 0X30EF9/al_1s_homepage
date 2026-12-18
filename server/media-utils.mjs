@@ -54,18 +54,63 @@ export async function readJson(req) {
   return data;
 }
 
-export function metadata(data) {
+export function metadata(data, { omitBlank = false } = {}) {
   const fields = {};
   for (const key of ['title', 'artist', 'album', 'subtitle', 'category', 'poster']) {
     if (!Object.hasOwn(data, key)) continue;
     if (typeof data[key] !== 'string') fail(400, '无效的媒体信息');
-    fields[key] = data[key].trim();
+    const value = data[key].trim();
+    if (value || !omitBlank) fields[key] = value;
   }
   if (Object.hasOwn(data, 'live')) {
     if (typeof data.live !== 'boolean') fail(400, 'live 必须为布尔值');
     fields.live = data.live;
   }
   return fields;
+}
+
+export function nonEmpty(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+export function fingerprint(filename, info) {
+  const signature = info.size + ':' + info.mtimeMs;
+  const hash = digest(filename + '\0' + signature).toString('hex').slice(0, 32);
+  return { signature, hash };
+}
+
+const genericFolders = new Set([
+  'music', 'audio', 'media', 'downloads', '音乐', '网盘', '云盘', 'share', 'public', '.', '..',
+]);
+const trackPrefix = /^(?:\[\d{1,3}\](?:\s*[-–—_])?|\d{1,3}(?:\.(?!\d)|\s*[-–—_]))\s*/;
+const albumSuffix = /(?:《([^《》]+)》|\[([^\[\]]+)\]|\(([^()]+)\)|（([^（）]+)）)$/u;
+const versionLabel = /\b(?:live|remix|mix|edit|instrumental|acoustic|remaster(?:ed)?|version|demo|feat(?:uring)?|ft)\b|伴奏|现场|纯音乐|混音/i;
+const qualityLabel = /\b(?:hi[- ]?res|lossless|flac|mp3|aac|wav|\d+\s*(?:k(?:bps)?|bit|khz))\b|无损/i;
+
+function folderName(value) {
+  const name = nonEmpty(value);
+  return genericFolders.has(name.toLowerCase()) || /^[a-z]:$/i.test(name) ? '' : name;
+}
+
+export function parseMediaName(filename, fullPath) {
+  // win32.parse accepts both WebDAV slashes and Windows separators on any host.
+  const stem = path.win32.parse(nonEmpty(filename)).name.trim();
+  const name = stem.replace(trackPrefix, '') || stem;
+  const folders = (nonEmpty(fullPath) || nonEmpty(filename)).split(/[\\/]+/).filter(Boolean);
+  const suffix = albumSuffix.exec(name);
+  const before = suffix && name.slice(0, suffix.index).trimEnd();
+  const base = before && !/\s[-–—]$/.test(before) ? before : name;
+  const parts = base.split(/\s+[-–—]\s+/);
+  const artist = parts.length > 1 ? parts.shift() : folderName(folders.at(-3));
+  let album = parts.length > 1 ? parts.shift() : '';
+  let title = parts.join(' - ');
+  if (suffix && base !== name) {
+    const label = nonEmpty(suffix[1] || suffix[2] || suffix[3] || suffix[4]);
+    // Keep version and guest credits in the title. 《...》 explicitly names the album.
+    if (!album && label && (suffix[1] || !(versionLabel.test(label) || qualityLabel.test(label)))) album = label;
+    else title += name.slice(base.length);
+  }
+  return { title, artist, album: album || folderName(folders.at(-2)) };
 }
 
 export function extension(name) {

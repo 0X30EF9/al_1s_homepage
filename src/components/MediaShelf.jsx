@@ -25,6 +25,9 @@ function LibraryItem({ item, index, current, playing, onPlay, onManage, canEdit,
   const active = item.id === current?.id;
   const pause = playing && active;
   const label = (pause ? '暂停 ' : '播放 ') + item.title;
+  const audio = item.kind === 'audio';
+  const artist = audio ? item.artist?.trim() : item.artist || item.subtitle || item.category;
+  const album = audio ? item.album?.trim() : item.album || item.category;
   const liked = favorites.has(item.id);
   const start = () => active ? onToggle() : onPlay(item);
   const [added, setAdded] = useState(false);
@@ -41,9 +44,14 @@ function LibraryItem({ item, index, current, playing, onPlay, onManage, canEdit,
     </button>
     <button className="track-main" onClick={start} title={item.title}>
       <TrackArt item={item} large={grid}/>
-      <span><strong>{item.title}</strong><small>{item.artist || item.subtitle || item.category}</small></span>
+      <span>
+        <strong>{item.title}</strong>
+        {(artist || (audio && album)) && <small>
+          {artist}{audio && album && <span className="inline-album">{artist && ' · '}{album}</span>}
+        </small>}
+      </span>
     </button>
-    <span className="track-album">{item.album || item.category || '—'}</span>
+    <span className="track-album" title={album}>{album}</span>
     <span className="track-format">{formatLabel(item)}</span>
     <span className="track-time">{item.live ? 'LIVE' : item.duration > 0 ? timecode(item.duration) : '–:––'}</span>
     <div className="track-actions">
@@ -76,10 +84,14 @@ export default function MediaShelf({ items, kind, categories = [], onRefresh, re
   useEffect(() => { select(kind); setQuery(''); }, [kind]);
 
   const tracks = useMemo(() => {
-    const search = query.trim().toLowerCase();
-    return items.filter(item => (!selected || item.category === selected) && matches(item, group, props.favorites) && (!search ||
-      [item.title, item.artist, item.album, item.category, item.subtitle, item.format]
-        .join(' ').toLowerCase().includes(search)));
+    const terms = query.toLowerCase().match(/\S+/g);
+    return items.filter(item => {
+      if ((selected && item.category !== selected) || !matches(item, group, props.favorites)) return false;
+      if (!terms) return true;
+      const text = [item.title, item.artist, item.album, item.category, item.subtitle, item.format]
+        .join(' ').toLowerCase();
+      return terms.every(term => text.includes(term));
+    });
   }, [items, group, selected, query, props.favorites]);
 
   return <section className="library" aria-label="媒体库">

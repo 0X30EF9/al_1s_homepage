@@ -88,6 +88,14 @@ cache URL prefixes, and the equivalent `/api/cache/{audio,hls,thumbs}/...` route
   reserves 512 MiB of free cache space. Ready and failed probes are keyed by
   file size and modification time. After correcting a transcode failure or
   removing cached renditions, update the original's mtime to request a rebuild.
+* Uploads and downloads run a short FFprobe check before publication. The
+  201 response includes available tags and audio properties while encoding
+  continues in the background. A missing or unsuccessful probe falls back to
+  the filename. During library scans, old catalog probes are upgraded to
+  version 2 in the background without rebuilding existing renditions.
+* Nonblank user fields take priority over tags, then filename and cloud folder
+  names. Blank form fields are ignored at upload. Sending an empty string
+  through `PATCH /api/items/:id` deliberately clears that field across restarts.
 * Use `X-Admin-Key` for all writes and private connector operations. Initialize
   chunk uploads with the file size and number of parts. Keep the returned
   upload ID and retry the same zero-based index with the same bytes as needed.
@@ -105,5 +113,5 @@ cache URL prefixes, and the equivalent `/api/cache/{audio,hls,thumbs}/...` route
 Run `node --test server/media-server.test.mjs` from the project root.
 The default suite uses temporary vaults and a loopback WebDAV server.
 On an encoder host, `AL1S_TEST_FFMPEG=1 node --test server/media-server.test.mjs`
-also generates a tagged FLAC with a cover and two short videos, checks the
-published outputs and restarts the server to verify reuse of the catalog.
+also checks real FLAC, MP3, M4A, OGG and WAV uploads, including raw GBK ID3v1
+tags. It verifies cache migration, album art, AAC output and two HLS videos.

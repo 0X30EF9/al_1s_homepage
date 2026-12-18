@@ -98,10 +98,10 @@
 }
 .deck h1[data-long=true] { font-size: clamp(27px, 2.6vw, 44px); }
 .byline {
-  color: #c4bdb4; font: 400 clamp(15px, 1.22vw, 20px)/1.6 var(--sans);
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: #d0c9bf; font: 400 clamp(15px, 1.22vw, 20px)/1.6 var(--sans);
+  overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-.byline span { font-family: var(--mono); color: #8c847a; margin-inline: 10px; }
 .chain { margin-top: 14px; }
 .chain .selector > button {
   border-radius: 5px; padding: 4px 8px; color: #e1c1a5;

@@ -158,7 +158,9 @@ export function createMediaServer(options = {}) {
     ffmpegPath: FFMPEG_PATH, ffprobePath: FFPROBE_PATH,
   });
   const { catalog, transcoder, describe, mount, isMounted } = library;
-  const uploads = createUploads({ mediaDir, cacheDir, catalog, maxBytes, describe });
+  const uploads = createUploads({
+    mediaDir, cacheDir, catalog, maxBytes, describe, probeUpload: transcoder.probeUpload,
+  });
   const connectors = createConnectors({
     connectorsFile: path.resolve(CONNECTORS_FILE), apiPrefix, maxBytes, mount, isMounted,
     download: uploads.ingest,

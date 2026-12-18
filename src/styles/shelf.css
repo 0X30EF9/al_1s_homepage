@@ -58,6 +58,8 @@
 }
 .track-main strong { font: 500 14px/1.5 var(--sans); color: var(--ink); }
 .track-main small { color: #a19b94; font-size: 12px; margin-top: 2px; }
+.track-list .inline-album { display: none; }
+.track-list .track-album { color: #bcb5ac; }
 .track[aria-current=true] .track-main strong { color: #fa765a; }
 li .track-format { font: 11px var(--mono); color: #aaa59d; }
 li .track-time { font: 12px var(--mono); font-variant-numeric: tabular-nums; }
@@ -104,6 +106,7 @@ li .track-time { font: 12px var(--mono); font-variant-numeric: tabular-nums; }
 @media (max-width: 800px) {
   .track { grid-template-columns: 29px minmax(0,1fr) 60px 60px 150px; }
   .track-album { display: none; }
+  .track-list .inline-album { display: inline; }
 }
 @media (max-width: 600px) {
   .library { margin-top: 24px; }

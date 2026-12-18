@@ -7,6 +7,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createMediaServer } from './media-server.mjs';
+import { parseMediaName } from './media-utils.mjs';
+import { extractTags, repairMojibake } from './transcoder.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const host = '127.0.0.1';
@@ -77,6 +79,71 @@ function upload(filename, body, headers) {
     headers: { ...auth, 'X-File-Name': encodeURIComponent(filename), ...headers },
   };
 }
+
+function musicFields({ title, artist, album }) {
+  return { title, artist, album };
+}
+
+test('music filenames recognize track numbers, artist separators and trailing albums', () => {
+  for (const [filename, title, artist, album] of [
+    ['周杰伦 - 晴天.flac', '晴天', '周杰伦', ''],
+    ['01. 周杰伦 - 叶惠美 - 晴天.flac', '晴天', '周杰伦', '叶惠美'],
+    ['Artist - Song《Album》.mp3', 'Song', 'Artist', 'Album'],
+    ['01 - Artist — Song [Album].ogg', 'Song', 'Artist', 'Album'],
+    ['02_Artist – Song (Album).m4a', 'Song', 'Artist', 'Album'],
+    ['[01] Artist - Song (Remix).mp3', 'Song (Remix)', 'Artist', ''],
+    ['03. Just a Song.wav', 'Just a Song', '', ''],
+  ]) {
+    assert.deepEqual(parseMediaName(filename), { title, artist, album }, filename);
+  }
+  for (const label of ['Live', 'Remix', 'Instrumental', '伴奏', '无损', 'Hi-Res', 'FLAC', '320k', 'feat. Guest']) {
+    const title = 'Song (' + label + ')';
+    assert.deepEqual(parseMediaName('Artist - ' + title + '.mp3'), { title, artist: 'Artist', album: '' });
+  }
+});
+
+test('cloud paths fill missing names without overriding filenames or using generic roots', () => {
+  assert.deepEqual(parseMediaName('江南.flac', '/Music/林俊杰/江南/江南.flac'),
+    { title: '江南', artist: '林俊杰', album: '江南' });
+  assert.deepEqual(parseMediaName('01. 晴天.flac', '/Music/周杰伦/叶惠美/01. 晴天.flac'),
+    { title: '晴天', artist: '周杰伦', album: '叶惠美' });
+  assert.deepEqual(parseMediaName('Artist - Song.mp3', 'D:\\Music\\Various\\Record\\Artist - Song.mp3'),
+    { title: 'Song', artist: 'Artist', album: 'Record' });
+  for (const root of ['Music', 'AUDIO', 'media', 'downloads', '音乐', '网盘', '云盘', 'share', 'public']) {
+    assert.deepEqual(parseMediaName('Song.mp3', '/' + root + '/' + root + '/Song.mp3'),
+      { title: 'Song', artist: '', album: '' }, root);
+  }
+});
+
+test('embedded tags use case-insensitive alias priority across stream and format metadata', () => {
+  assert.deepEqual(musicFields(extractTags(
+    { TITLE: ' Song ', Artist: 'Artist', ALBUM: 'Record' },
+    { title: '   ', TIT2: 'Alt', TPE1: 'Alt', TALB: 'Alt' },
+  )), { title: 'Song', artist: 'Artist', album: 'Record' });
+  assert.deepEqual(musicFields(extractTags(
+    { TrAcK: 'Fallback', ALBUM_TITLE: 'Fallback', composer: 'Fallback' },
+    { TiT2: 'Title', TPE1: 'Artist', TALB: 'Record' },
+  )), { title: 'Title', artist: 'Artist', album: 'Record' });
+  const aliases = ['artist', 'TPE1', 'album_artist', 'ALBUMARTIST', 'TPE2', 'performer', 'AUTHOR', 'composer'];
+  for (let i = 0; i < aliases.length; i++) {
+    const tags = Object.fromEntries(aliases.slice(i).reverse().map(key => [key, key]));
+    assert.equal(extractTags(tags, {}).artist, aliases[i]);
+  }
+  assert.equal(extractTags({}, { track: 'Non-numeric' }).title, 'Non-numeric');
+  assert.equal(extractTags({ TRACK: 'Named' }, { track: '03/12' }).title, 'Named');
+  for (const value of ['07', '07/12', '7 of 12']) assert.ok(!extractTags({ TRACK: value }, {}).title);
+  assert.equal(extractTags({}, { album_title: 'Record' }).album, 'Record');
+});
+
+test('GB18030 repair restores Chinese tags and preserves intact or undecodable text', () => {
+  const artist = Buffer.from('d6dcbddcc2d7', 'hex').toString('latin1');
+  assert.equal(repairMojibake(artist), '周杰伦');
+  assert.equal(extractTags({ TPE1: artist }, {}).artist, '周杰伦');
+  assert.equal(repairMojibake(Buffer.from('8139ee39', 'hex').toString('latin1')), '㐀');
+  for (const intact of ['ASCII', 'Björk', 'Édith Piaf', 'Beyoncé', 'Zoë', '晴天', '晴天 ' + artist, 'invalid\xff']) {
+    assert.equal(repairMojibake(intact), intact);
+  }
+});
 
 test('health and library scan visible media, merge seed metadata and order vault files first', async t => {
   const { dir, json } = await fixture(t);
@@ -166,19 +233,19 @@ test('cached probes survive restart, edits preserve tags and a changed source in
   const signature = info.size + ':' + info.mtimeMs;
   const hash = createHash('sha256').update(name + '\0' + signature).digest('hex').slice(0, 32);
   const probe = {
-    signature, hash, title: 'Title', artist: 'Artist', album: 'Album', duration: 6.1,
+    signature, hash, probeVersion: 2, title: 'Title', artist: 'Artist', album: 'Album', duration: 6.1,
     bitrateKbps: 512, sampleRate: 44100, codec: 'flac', waveform: Array(96).fill(0.65),
     transcodeStatus: 'ready', hasAudio: true, hasThumb: true,
   };
-  await writeFile(dataFile, JSON.stringify({ vaultMeta: { [name]: { probe } }, remoteItems: [] }));
+  const vaultMeta = { [name]: { probe, title: ' ', artist: '', album: '  ' } };
+  await writeFile(dataFile, JSON.stringify({ vaultMeta, remoteItems: [] }));
   await mkdir(path.join(cacheDir, 'audio', hash), { recursive: true });
   await mkdir(path.join(cacheDir, 'thumbs'), { recursive: true });
   await writeFile(path.join(cacheDir, 'thumbs', hash + '.webp'), sample);
   await writeFile(path.join(cacheDir, 'audio', hash, '96k.m4a'), sample);
   await writeFile(path.join(cacheDir, 'audio', hash, '192k.m4a'), sample);
   const [item] = (await json('/library')).items;
-  assert.equal(item.title, 'Title');
-  assert.equal(item.album, 'Album');
+  assert.deepEqual(musicFields(item), musicFields(probe));
   assert.equal(item.sampleRate, 44100);
   assert.equal(item.codec, 'flac');
   assert.deepEqual(item.waveform, probe.waveform);
@@ -399,6 +466,23 @@ test('streamed upload is playable immediately and vault edits and deletion persi
   assert.equal((await json('/health')).vaultCount, 0);
 });
 
+test('blank upload headers allow filename fallback but deliberate PATCH clears survive restart', async t => {
+  const { json, restart } = await fixture(t);
+  const { item } = await json('/upload', 201, upload('01. 周杰伦 - 叶惠美 - 晴天.flac', sample, {
+    'X-Media-Title': '%20', 'X-Media-Artist': '', 'X-Media-Album': '',
+    'X-Media-Subtitle': '', 'X-Media-Category': '%20%20',
+  }));
+  assert.deepEqual(musicFields(item), { title: '晴天', artist: '周杰伦', album: '叶惠美' });
+  assert.equal(item.category, '音频');
+  assert.deepEqual((await json('/library')).items[0], item);
+  const route = '/items/' + encodeURIComponent(item.id);
+  const cleared = { title: '', artist: '', album: '' };
+  const edited = await json(route, 200, admin('PATCH', cleared));
+  assert.deepEqual(musicFields(edited.item), cleared);
+  await restart();
+  assert.deepEqual(musicFields((await json('/library')).items[0]), cleared);
+});
+
 test('simultaneous duplicate uploads keep the original file and all new metadata', async t => {
   const { dir, json } = await fixture(t);
   await writeFile(path.join(dir, 'clip.mp4'), 'original');
@@ -441,6 +525,21 @@ test('chunk upload resumes after restart, accepts retries and publishes one comp
   assert.deepEqual(await readFile(path.join(dir, init.filename)), Buffer.concat([first, sample]));
   assert.deepEqual((await json('/library')).items[0], item);
   await assert.rejects(readdir(path.join(cacheDir, 'uploads', uploadId)), { code: 'ENOENT' });
+});
+
+test('resumed uploads ignore whitespace and retain explicit per-field overrides', async t => {
+  const { json, restart } = await fixture(t);
+  const data = {
+    filename: '02_Artist — Song [Record].ogg', sizeBytes: sample.length, totalChunks: 1,
+    title: '  ', artist: '', album: ' Custom ', category: '\t', subtitle: '',
+  };
+  const { uploadId } = await json('/upload/init', 201, admin('POST', data));
+  await restart();
+  await json('/upload/chunk/' + uploadId + '/0', 200, { method: 'PUT', headers: auth, body: sample });
+  const { item } = await json('/upload/complete/' + uploadId, 201, admin('POST'));
+  assert.deepEqual(musicFields(item), { title: 'Song', artist: 'Artist', album: 'Custom' });
+  assert.equal(item.category, '音频');
+  assert.deepEqual((await json('/library')).items[0], item);
 });
 
 test('chunk sessions reject invalid declarations, indexes and incomplete byte counts', async t => {
@@ -733,6 +832,22 @@ test('authenticated WebDAV browse, mount, range proxy and download share a roote
   assert.equal((await json('/library')).stats.vaultCount, 1);
 });
 
+test('WebDAV mounts derive missing music metadata from decoded folder names', async t => {
+  const { json, restart } = await fixture(t);
+  const { config } = await mockDrive(t);
+  const { connector } = await json('/connectors', 201, admin('POST', config));
+  const route = '/connectors/' + connector.id + '/import';
+  const { item } = await json(route, 201, admin('POST', { path: '/Music/林俊杰/江南/江南.flac', mode: 'mount' }));
+  assert.deepEqual(musicFields(item), { title: '江南', artist: '林俊杰', album: '江南' });
+  const imported = await json(route, 201, admin('POST', {
+    path: '/Music/周杰伦/叶惠美/01. 晴天.flac', mode: 'mount', title: ' ', artist: 'Override', album: '',
+  }));
+  assert.deepEqual(musicFields(imported.item), { title: '晴天', artist: 'Override', album: '叶惠美' });
+  await restart();
+  const { items } = await json('/library');
+  assert.deepEqual(items.find(entry => entry.id === item.id), item);
+});
+
 test('S3 public mounts encode object keys and never expose stored credentials', async t => {
   const { json } = await fixture(t);
   const config = {
@@ -805,25 +920,121 @@ test('URL pull streams into the vault and cleans partial files on chunked upstre
 
 // Set AL1S_TEST_FFMPEG=1 on an encoder host to exercise real AAC, WebP and HLS.
 if (process.env.AL1S_TEST_FFMPEG === '1') {
-  test('real encodes produce seekable music, cover art, waveforms and aligned HLS playlists', { timeout: 90000 }, async t => {
-    const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
+
+  function generateFixture(dir, ...args) {
+    return new Promise((resolve, reject) => {
+      const child = spawn(ffmpeg, ['-v', 'error', '-nostdin', '-filter_threads', '1', ...args], {
+        cwd: dir, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'], timeout: 20000,
+      });
+      child.once('error', reject);
+      child.once('close', code => code === 0 ? resolve() : reject(new Error('Fixture encoder exit ' + code)));
+    });
+  }
+
+  test('real FFprobe returns MP3, OGG and WAV tags on chunk completion with encoding disabled', async t => {
+    const { dir, json, restart } = await fixture(t, { FFPROBE_PATH: ffprobe });
+    for (const ext of ['mp3', 'ogg', 'wav']) {
+      const source = '.input.' + ext;
+      await generateFixture(dir, '-f', 'lavfi', '-i', 'sine=duration=1',
+        '-metadata', 'title=晴天', '-metadata', 'album=叶惠美',
+        '-metadata', ext === 'ogg' ? 'ALBUMARTIST=周杰伦' : 'artist=周杰伦', source);
+      const bytes = await readFile(path.join(dir, source));
+      const { uploadId } = await json('/upload/init', 201, admin('POST', {
+        filename: 'Wrong - Disc - Fallback.' + ext, sizeBytes: bytes.length, totalChunks: 1,
+        artist: ' ', album: '', title: ext === 'wav' ? 'Custom' : '',
+      }));
+      await json('/upload/chunk/' + uploadId + '/0', 200, { method: 'PUT', headers: auth, body: bytes });
+      const { item } = await json('/upload/complete/' + uploadId, 201, admin('POST'));
+      assert.deepEqual(musicFields(item), {
+        title: ext === 'wav' ? 'Custom' : '晴天', artist: '周杰伦', album: '叶惠美',
+      }, ext);
+      assert.equal(item.sampleRate, ext === 'ogg' && item.codec === 'opus' ? 48000 : 44100);
+      assert.ok(item.duration > 0 && item.bitrateKbps > 0 && item.codec);
+      assert.equal(item.transcodeStatus, 'skipped');
+      await restart();
+      assert.deepEqual((await json('/library')).items.find(entry => entry.id === item.id), item);
+    }
+  });
+
+  test('real FFprobe preserves raw GBK ID3v1 bytes on MP3 upload', async t => {
+    const { dir, json } = await fixture(t, { FFPROBE_PATH: ffprobe });
+    await generateFixture(dir, '-f', 'lavfi', '-i', 'sine=duration=1',
+      '-id3v2_version', '0', '-write_id3v1', '0', '.id3.mp3');
+    const tag = Buffer.alloc(128);
+    tag.write('TAG');
+    tag.write('c7e7ccec', 3, 'hex');
+    tag.write('d6dcbddcc2d7', 33, 'hex');
+    tag.write('d2b6bbddc3c0', 63, 'hex');
+    const bytes = Buffer.concat([await readFile(path.join(dir, '.id3.mp3')), tag]);
+    const { item } = await json('/upload', 201, upload('legacy.mp3', bytes));
+    assert.deepEqual(musicFields(item), { title: '晴天', artist: '周杰伦', album: '叶惠美' });
+    assert.deepEqual((await json('/library')).items[0], item);
+  });
+
+  test('real FFprobe refreshes a legacy cache once, retaining waveform, variants and user edits', async t => {
+    const { dir, dataFile, json, restart } = await fixture(t, { FFPROBE_PATH: ffprobe });
+    const name = 'Artist - Album - Song.flac';
+    await generateFixture(dir, '-f', 'lavfi', '-i', 'sine=duration=1',
+      '-metadata', 'TITLE=Tagged', '-metadata', 'ARTIST=Singer', '-metadata', 'ALBUM=Record', name);
+    const info = await stat(path.join(dir, name));
+    const signature = info.size + ':' + info.mtimeMs;
+    const hash = createHash('sha256').update(name + '\0' + signature).digest('hex').slice(0, 32);
+    const probe = { hash, signature, transcodeStatus: 'ready', hasAudio: true, waveform: Array(96).fill(0.5) };
+    const vaultMeta = { [name]: { probe, title: 'Custom', artist: ' ', album: '' } };
+    await writeFile(dataFile, JSON.stringify({ vaultMeta, remoteItems: [] }));
+    const [before] = (await json('/library')).items;
+    assert.equal(before.transcodeStatus, 'ready');
+    for (let i = 0; i < 100; i++) {
+      const { transcode } = await json('/system/status');
+      if (!transcode.active && !transcode.queued) break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    const [after] = (await json('/library')).items;
+    assert.deepEqual(musicFields(after), { title: 'Custom', artist: 'Singer', album: 'Record' });
+    assert.deepEqual(after.waveform, probe.waveform);
+    assert.deepEqual(after.variants.map(v => v.url), before.variants.map(v => v.url));
+    const saved = JSON.parse(await readFile(dataFile, 'utf8')).vaultMeta[name];
+    assert.equal(saved.probe.probeVersion, 2);
+    assert.equal(saved.probe.title, 'Tagged');
+    const modified = (await stat(dataFile)).mtimeMs;
+    await restart();
+    assert.deepEqual((await json('/system/status')).transcode, { active: 0, queued: 0, completed: 0, failed: 0 });
+    assert.equal((await stat(dataFile)).mtimeMs, modified);
+  });
+
+  test('real encodes return immediate upload tags, seekable music, cover art, waveforms and aligned HLS playlists', { timeout: 90000 }, async t => {
     const { dir, json, restart, request } = await fixture(t, {
-      FFMPEG_PATH: ffmpeg, FFPROBE_PATH: process.env.FFPROBE_PATH || 'ffprobe',
+      FFMPEG_PATH: ffmpeg, FFPROBE_PATH: ffprobe,
       AUDIO_PREFIX: '/api/cache/audio', HLS_PREFIX: '/api/cache/hls', THUMB_PREFIX: '/api/cache/thumbs',
     });
-    function generate(...args) {
-      return new Promise((resolve, reject) => {
-        const child = spawn(ffmpeg, ['-v', 'error', '-nostdin', '-filter_threads', '1', ...args], {
-          cwd: dir, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'], timeout: 20000,
-        });
-        child.once('error', reject);
-        child.once('close', code => code === 0 ? resolve() : reject(new Error('Fixture encoder exit ' + code)));
-      });
-    }
+    const generate = (...args) => generateFixture(dir, ...args);
     await generate('-f', 'lavfi', '-i', 'color=c=blue:s=120x120', '-frames:v', '1', '-threads', '1', 'art.png');
+    // Keep the generated inputs hidden. Only the API uploads should be discovered by the scanner.
     await generate('-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-i', 'art.png',
       '-map', '0:a', '-map', '1:v', '-c:a', 'flac', '-c:v', 'copy', '-disposition:v', 'attached_pic',
-      '-metadata', 'title=Tone', '-metadata', 'artist=Artist', '-metadata', 'album=Album', 'song.flac');
+      '-metadata', 'TITLE=Tone', '-metadata', 'ARTIST=Artist', '-metadata', 'ALBUM=Album', '.tagged.flac');
+    await generate('-f', 'lavfi', '-i', 'sine=frequency=220:duration=2', '-c:a', 'aac',
+      '-metadata', 'title=Track', '-metadata', 'album_artist=Group', '-metadata', 'album=Record', '.group.m4a');
+    const uploaded = [];
+    for (const [source, name, codec, expected] of [
+      ['.tagged.flac', 'Unknown - Disc - Fallback.flac', 'flac', { title: 'Tone', artist: 'Artist', album: 'Album' }],
+      ['.group.m4a', 'Other - Disc - Demo.m4a', 'aac', { title: 'Track', artist: 'Group', album: 'Record' }],
+    ]) {
+      const bytes = await readFile(path.join(dir, source));
+      const { item } = await json('/upload', 201, upload(name, bytes, {
+        'X-Media-Title': '%20', 'X-Media-Artist': '', 'X-Media-Album': '',
+      }));
+      assert.deepEqual(musicFields(item), expected, '201 ' + name);
+      assert.equal(item.codec, codec);
+      assert.equal(item.sampleRate, 44100);
+      assert.ok(Math.abs(item.duration - 2) < 0.1);
+      assert.ok(item.bitrateKbps > 0);
+      const listed = (await json('/library')).items.find(entry => entry.id === item.id);
+      assert.deepEqual(musicFields(listed), expected, 'library ' + name);
+      uploaded.push(item);
+    }
     await generate('-f', 'lavfi', '-i', 'testsrc2=size=800x600:rate=24:duration=5',
       '-f', 'lavfi', '-i', 'sine=frequency=880:duration=5', '-c:v', 'libx264', '-threads', '1',
       '-preset', 'ultrafast', '-c:a', 'aac', 'clip.mp4');
@@ -837,17 +1048,16 @@ if (process.env.AL1S_TEST_FFMPEG === '1') {
       await new Promise(resolve => setTimeout(resolve, 100));
       stats = (await json('/system/status')).transcode;
     }
-    assert.deepEqual(stats, { active: 0, queued: 0, completed: 3, failed: 0 });
+    assert.deepEqual(stats, { active: 0, queued: 0, completed: 4, failed: 0 });
     const { items } = await json('/library');
-    const song = items.find(item => item.filename === 'song.flac');
+    for (const before of uploaded) {
+      const after = items.find(item => item.id === before.id);
+      assert.deepEqual(musicFields(after), musicFields(before));
+      assert.equal(after.transcodeStatus, 'ready');
+    }
+    const song = items.find(item => item.id === uploaded[0].id);
     const clip = items.find(item => item.filename === 'clip.mp4');
-    assert.equal(song.title, 'Tone');
-    assert.equal(song.artist, 'Artist');
-    assert.equal(song.album, 'Album');
-    assert.equal(song.sampleRate, 44100);
-    assert.equal(song.codec, 'flac');
     assert.equal(song.duration, 2);
-    assert.ok(song.bitrateKbps > 0);
     assert.equal(song.waveform.length, 96);
     assert.equal(Math.max(...song.waveform), 1);
     assert.ok(song.waveform.every(value => value >= 0.06 && value <= 1));

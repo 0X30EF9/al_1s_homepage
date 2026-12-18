@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, rename, rm, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { checkedDir } from './media-utils.mjs';
+import { checkedDir, nonEmpty } from './media-utils.mjs';
+
+export const PROBE_VERSION = 2;
 
 const tiers = [
   { width: 640, height: 360, video: 420, audio: 48 },
@@ -51,40 +53,96 @@ function run(binary, args, { signal, output, timeout = 12 * 60 * 60 * 1000, cwd 
   });
 }
 
-async function probe(binary, file, kind, signal) {
+export function repairMojibake(text) {
+  if (!/[\x80-\xff]/.test(text) || /[^\x00-\xff]/.test(text)) return text;
+  try {
+    const decoded = new TextDecoder('gb18030', { fatal: true }).decode(Buffer.from(text, 'latin1'));
+    if (!/\p{Script=Han}/u.test(decoded) || decoded.includes('\ufffd')) return text;
+    // An isolated accent in a Latin word (e.g. Björk) can also form a valid
+    // double-byte character with the following ASCII letter.
+    if (/(?:[a-z][\xc0-\xff][a-z]|[\xc0-\xff][a-z]{2})/i.test(text) && !/[\x80-\xff]{2}/.test(text)) return text;
+    return decoded;
+  } catch {
+    // Malformed bytes or a Node build without the GB18030 ICU data.
+    return text;
+  }
+}
+
+export function extractTags(streamTags, formatTags) {
+  const tags = new Map();
+  // A nonblank format tag wins a tie, but canonical names beat aliases
+  // regardless of whether they came from the stream or the container.
+  for (const source of [streamTags, formatTags]) {
+    for (const [key, value] of Object.entries(source ?? {})) {
+      const name = key.trim().toLowerCase().replace(/[ -]+/g, '_');
+      const text = nonEmpty(value);
+      if (!text || (name === 'track' && /^\d+(?:\s*(?:\/|of|\.)\s*\d+)?$/i.test(text))) continue;
+      tags.set(name, value);
+    }
+  }
+  function first(...keys) {
+    for (const key of keys) {
+      if (!tags.has(key)) continue;
+      return repairMojibake(tags.get(key)).trim().slice(0, 512);
+    }
+    return '';
+  }
+  return {
+    title: first('title', 'tit2', 'track'),
+    artist: first('artist', 'tpe1', 'album_artist', 'albumartist', 'tpe2', 'performer', 'author', 'composer'),
+    album: first('album', 'talb', 'album_title'),
+  };
+}
+
+function parseProbeOutput(bytes) {
+  const text = bytes.toString('utf8');
+  if (!text.includes('\ufffd')) return JSON.parse(text);
+  // Some ID3v1 tags contain raw GBK. Preserve the bytes of each invalid
+  // value for repairMojibake while still decoding valid UTF-8 in other tags.
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+  return JSON.parse(bytes.toString('latin1'), (_, value) => {
+    if (typeof value !== 'string' || !/[\x80-\xff]/.test(value) || /[^\x00-\xff]/.test(value)) return value;
+    try {
+      return utf8.decode(Buffer.from(value, 'latin1'));
+    } catch {
+      return value;
+    }
+  });
+}
+
+// Retain only the stream indexes needed by the encoder, never arbitrary raw tags.
+export async function probeMetadata(file, kind, {
+  ffprobePath = process.env.FFPROBE_PATH || 'ffprobe', signal = new AbortController().signal, timeout = 5000,
+} = {}) {
   const chunks = [];
   let bytes = 0;
-  await run(binary, [
+  await run(ffprobePath, [
     ...inputOptions, '-show_entries',
     'stream=index,codec_type,codec_name,width,height,sample_rate,bit_rate,duration:' +
-    'stream_disposition=attached_pic:stream_tags=title,artist,album:' +
-    'format=duration,bit_rate:format_tags=title,artist,album', '-of', 'json', file,
+    'stream_disposition=attached_pic:format=duration,bit_rate:stream_tags:format_tags',
+    // Keep invalid UTF-8 intact instead of substituting replacement characters.
+    '-of', 'json=string_validation=ignore', file,
   ], {
-    signal, timeout: 60000,
+    signal, timeout,
     output(chunk) {
       bytes += chunk.length;
       if (bytes > 1024 ** 2) throw new Error('Excessive probe metadata');
       chunks.push(chunk);
     },
   });
-  const { format = {}, streams = [] } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const { format = {}, streams = [] } = parseProbeOutput(Buffer.concat(chunks));
   const audio = streams.find(s => s.codec_type === 'audio');
   const video = streams.find(s => s.codec_type === 'video' && !s.disposition?.attached_pic);
   const art = streams.find(s => s.codec_type === 'video' && s.disposition?.attached_pic);
   const main = kind === 'audio' ? audio : video;
   if (!main) throw new Error('Missing primary media stream');
-  const tags = {};
-  for (const [key, value] of Object.entries({ ...main.tags, ...format.tags })) {
-    const name = key.toLowerCase();
-    if (['title', 'artist', 'album'].includes(name)) tags[name] = String(value).trim().slice(0, 512);
-  }
+  const index = stream => stream && { index: stream.index };
   return {
-    audio, video, art,
-    fields: {
-      ...tags, codec: main.codec_name, duration: Number(format.duration) || Number(main.duration) || 0,
-      width: main.width || 0, height: main.height || 0, sampleRate: Number(audio?.sample_rate) || 0,
-      bitrateKbps: Math.round((Number(format.bit_rate) || Number(main.bit_rate) || 0) / 1000),
-    },
+    ...extractTags(main.tags, format.tags), probeVersion: PROBE_VERSION,
+    codec: main.codec_name, duration: Number(format.duration) || Number(main.duration) || 0,
+    width: main.width || 0, height: main.height || 0, sampleRate: Number(audio?.sample_rate) || 0,
+    bitrateKbps: Math.round((Number(format.bit_rate) || Number(main.bit_rate) || 0) / 1000),
+    streams: { audio: index(audio), video: index(video), art: index(art) },
   };
 }
 
@@ -179,7 +237,10 @@ async function transcode(job, result, config, signal) {
   const { cacheDir, ffmpegPath, ffprobePath } = config;
   const { file, kind, hash } = job;
   if (!/^[0-9a-f]{32}$/.test(hash) || !(await lstat(file)).isFile()) throw new Error('Invalid media input');
-  const { audio, video, art, fields } = await probe(ffprobePath, file, kind, signal);
+  const { streams, ...fields } = job.prepared ?? await probeMetadata(file, kind, {
+    ffprobePath, signal, timeout: 60000,
+  });
+  const { audio, video, art } = streams;
   Object.assign(result, fields);
   const audioOnly = kind === 'audio';
   const renditions = tiers.filter(tier => tier.height < 720 || fields.height >= 600);
@@ -223,14 +284,17 @@ export function createTranscoder({ cacheDir, ffmpegPath = 'ffmpeg', ffprobePath 
   const config = { cacheDir: path.resolve(cacheDir), ffmpegPath, ffprobePath };
   const startup = new AbortController();
   let available = false;
+  let canProbe = false;
   let closed = false;
   const ready = (async () => {
-    if (!ffmpegPath || !ffprobePath) return false;
+    if (!ffprobePath) return false;
     try {
-      for (const binary of [ffmpegPath, ffprobePath]) {
-        // Verify that stdout piping is allowed, since probing and waveform extraction require it.
-        await run(binary, ['-version'], { signal: startup.signal, timeout: 5000, output: () => {} });
-      }
+      // Metadata still works on a probe-only host.
+      const check = { signal: startup.signal, timeout: 5000, output: () => {} };
+      await run(ffprobePath, ['-version'], check);
+      canProbe = true;
+      if (!ffmpegPath) return false;
+      await run(ffmpegPath, ['-version'], check);
       await Promise.all(['audio', 'hls', 'thumbs'].map(name =>
         mkdir(path.join(config.cacheDir, name), { recursive: true })));
       available = !closed;
@@ -240,8 +304,22 @@ export function createTranscoder({ cacheDir, ffmpegPath = 'ffmpeg', ffprobePath 
     }
   })();
 
+  // Serialize short upload probes separately from long-running encodes. No
+  // catalog lock is held here. A failed quick probe can retry in the worker.
+  let probing = Promise.resolve();
+  function probeUpload(file, kind) {
+    const task = probing.then(async () => {
+      await ready;
+      if (!canProbe || closed) return null;
+      return probeMetadata(file, kind, { ffprobePath, signal: startup.signal });
+    }).catch(() => null);
+    probing = task;
+    return task;
+  }
+
   const music = new Map();
   const videos = new Map();
+  const failedRefreshes = new Set();
   let active;
   let worker;
   let completed = 0;
@@ -254,15 +332,34 @@ export function createTranscoder({ cacheDir, ffmpegPath = 'ffmpeg', ffprobePath 
       queue.delete(job.filename);
       const controller = new AbortController();
       active = { job, controller };
-      const result = { transcodeStatus: 'failed', hasAudio: false, hasHls: false, hasThumb: false };
+      const result = job.refresh ? { ...job.refresh } : {
+        transcodeStatus: 'failed', hasAudio: false, hasHls: false, hasThumb: false,
+      };
       try {
         try {
-          await transcode(job, result, config, controller.signal);
+          if (job.refresh) {
+            // Upgrade old metadata in place without touching playable renditions.
+            if (!(await lstat(job.file)).isFile()) throw new Error('Invalid media input');
+            const { streams, ...fields } = await probeMetadata(job.file, job.kind, {
+              ffprobePath, signal: controller.signal, timeout: 60000,
+            });
+            Object.assign(result, fields);
+          } else {
+            await transcode(job, result, config, controller.signal);
+          }
         } catch (error) {
-          if (!controller.signal.aborted) console.warn('Media transcode failed:', error.message);
+          if (controller.signal.aborted) continue;
+          console.warn('Media processing failed:', error.message);
+          if (job.refresh) {
+            // Keep the old version usable. Retry after restart, not on every poll.
+            failedRefreshes.add(job.hash);
+            continue;
+          }
         }
         if (controller.signal.aborted) continue;
+        result.probeVersion = PROBE_VERSION;
         await onResult(job, result);
+        if (job.refresh) continue;
         if (result.transcodeStatus === 'ready') completed++;
         else failed++;
       } catch (error) {
@@ -282,7 +379,7 @@ export function createTranscoder({ cacheDir, ffmpegPath = 'ffmpeg', ffprobePath 
   }
 
   function enqueue(job) {
-    if (closed || !available) return 'skipped';
+    if (closed || (job.refresh ? !canProbe || failedRefreshes.has(job.hash) : !available)) return 'skipped';
     if (active?.job.filename === job.filename && !active.controller.signal.aborted &&
         active.job.hash === job.hash) return 'processing';
     const queue = job.kind === 'audio' ? music : videos;
@@ -299,11 +396,11 @@ export function createTranscoder({ cacheDir, ffmpegPath = 'ffmpeg', ffprobePath 
     music.clear();
     videos.clear();
     active?.controller.abort();
-    await Promise.all([ready, worker]);
+    await Promise.all([ready, probing, worker]);
   }
 
   return {
-    ready, get available() { return available; }, enqueue, cancel, close,
+    ready, get available() { return available; }, probeUpload, enqueue, cancel, close,
     stats: () => ({ active: active ? 1 : 0, queued: music.size + videos.size, completed, failed }),
   };
 }

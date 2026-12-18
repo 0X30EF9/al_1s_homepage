@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import useAudioEngine from '../hooks/useAudioEngine';
-import { timecode } from '../utils/media';
+import { artistAlbum, timecode } from '../utils/media';
 import TrackArt from './TrackArt';
 import Icon from './Icon';
 import Spectrum from './Spectrum';
@@ -102,6 +102,7 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
   const [muted, setMuted] = useState(false);
   const [speed, setSpeed] = useState(1);
   const duration = length || Number(item.duration) || 0;
+  const byline = artistAlbum(item);
   const source = options.find(o => o.id === quality);
   const rate = Number(item.sampleRate || item.sampleRateHz);
   const sampleRate = quality === 'original' && rate > 0 && (rate > 1000 ? rate / 1000 : rate) + ' kHz';
@@ -186,9 +187,7 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
           className="like" onClick={onLike}/>
       </div>
       <h1 title={item.title} data-long={item.title.length > 13}>{item.title}</h1>
-      <p className="byline">
-        {item.artist || item.subtitle || '未知艺人'}{item.album && <><span>·</span>{item.album}</>}
-      </p>
+      {byline && <p className="byline" title={byline}>{byline}</p>}
       <div className="chain">
         <Selector label="播放音质" align="left" options={options.map(o => [o.id, o.label])}
           value={quality} onChange={setQuality}>
