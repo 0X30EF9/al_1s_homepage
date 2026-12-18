@@ -86,6 +86,7 @@ function musicFields({ title, artist, album }) {
 
 test('music filenames recognize track numbers, artist separators and trailing albums', () => {
   for (const [filename, title, artist, album] of [
+    ['01 飞车.flac', '飞车', '', ''],
     ['周杰伦 - 晴天.flac', '晴天', '周杰伦', ''],
     ['01. 周杰伦 - 叶惠美 - 晴天.flac', '晴天', '周杰伦', '叶惠美'],
     ['Artist - Song《Album》.mp3', 'Song', 'Artist', 'Album'],
@@ -420,6 +421,7 @@ test('admin verification and all mutations require the correct key', async t => 
     ['/items/remote:mux-bbb', 'PATCH'], ['/items/remote:mux-bbb', 'DELETE'],
     ['/upload/init', 'POST'], ['/upload/chunk/session/0', 'PUT'], ['/upload/complete/session', 'POST'],
     ['/lyrics/remote:mux-bbb', 'POST'], ['/import-url', 'POST'], ['/connectors', 'POST'],
+    ['/metadata/lookup', 'POST'], ['/items/remote:mux-bbb/enrich', 'POST'], ['/library/enrich', 'POST'],
     ['/connectors/no-id', 'DELETE'], ['/connectors/no-id/test', 'POST'],
     ['/connectors/no-id/browse', 'GET'], ['/connectors/no-id/import', 'POST'],
   ]) {
@@ -561,7 +563,7 @@ test('chunk sessions reject invalid declarations, indexes and incomplete byte co
 });
 
 test('sibling LRC is discoverable, uploaded lyrics override it and survive restart', async t => {
-  const { dir, request, json, restart } = await fixture(t);
+  const { dir, request, json, restart } = await musicFixture(t);
   const filename = '夜曲 1.mp3';
   const route = '/lyrics/' + encodeURIComponent('vault:' + filename);
   const sibling = '[00:00.10]First line\n';
@@ -703,9 +705,388 @@ test('remote stream validation rejects invalid URLs, malformed JSON and bodies a
   for (const url of ['file:///tmp/clip.mp4', 'ftp://example.org/clip.mp4', 'https://', 'relative.mp4']) {
     await json('/streams', 400, admin('POST', { title: 'Invalid', url }));
   }
+  for (const overrides of [{ kind: 'radio' }, { format: '../audio' }, { format: 3 }]) {
+    await json('/streams', 400, admin('POST', { title: 'Invalid', url: 'https://example.org/live', ...overrides }));
+  }
   await json('/streams', 400, { ...admin('POST'), body: '{' });
   await json('/streams', 413, admin('POST', { title: 'x'.repeat(65536), url: 'https://example.org/large.mp4' }));
   assert.equal((await json('/health')).remoteCount, 2);
+});
+
+async function listenLoopback(t, server) {
+  t.after(() => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, host, resolve);
+  });
+  return 'http://' + host + ':' + server.address().port;
+}
+
+async function musicFixture(t, routes = {}) {
+  const calls = [];
+  const responses = { '/lrc/search': [], ...routes };
+  const base = await listenLoopback(t, createServer(async (req, res) => {
+    const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+    const params = Object.fromEntries(searchParams);
+    calls.push({ pathname, params, headers: req.headers });
+    const route = responses[pathname] ?? 404;
+    const body = typeof route === 'function' ? await route(params) : route;
+    const status = typeof body === 'number' ? body : 200;
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(status === 200 ? body : {}));
+  }));
+  t.after(() => {
+    for (const { headers } of calls) {
+      assert.equal(headers['user-agent'], 'AL1S-Cinema/1.0 (https://al-1s.top)');
+      assert.equal(headers['x-admin-key'], undefined);
+    }
+  });
+  const app = await fixture(t, {
+    audiusBase: base + '/audius', radioBases: [base + '/bad', base + '/radio'],
+    lrclibBase: base + '/lrc', itunesBase: base + '/itunes',
+    musicbrainzBase: base + '/mb', coverArtBase: base + '/covers',
+  });
+  return { ...app, base, calls };
+}
+
+test('Audius trending and search cache results and save direct playback as remote audio', async t => {
+  const track = {
+    id: 'abc', title: 'Daylight', user: { name: 'June' }, genre: 'House', duration: '205',
+    artwork: { '480x480': 'https://cdn.example/cover.jpg' },
+  };
+  const { json, base, calls, restart } = await musicFixture(t, {
+    '/audius/tracks/trending': { data: [{ id: 'blocked', is_streamable: false }, track, { id: 'extra' }] },
+    '/audius/tracks/search': { data: [{ id: 'def', user: { handle: 'singer' }, artwork: { '150x150': 'http://cdn.example/cover' } }] },
+  });
+  const route = '/discover/tracks?genre=House&limit=1';
+  const { items } = await json(route);
+  assert.deepEqual((await json(route)).items, items);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].params, { app_name: 'AL1S_CINEMA', genre: 'House' });
+  assert.equal(items.length, 1);
+  const [item] = items;
+  assert.equal(item.id, 'audius:abc');
+  assert.equal(item.source, 'discover');
+  assert.equal(item.provider, 'audius');
+  assert.deepEqual(musicFields(item), { title: 'Daylight', artist: 'June', album: 'House' });
+  assert.equal(item.poster, track.artwork['480x480']);
+  assert.equal(item.duration, 205);
+  assert.equal(item.streamUrl, base + '/audius/tracks/abc/stream?app_name=AL1S_CINEMA');
+  assert.deepEqual(item.variants, [
+    { id: 'original', label: '标准', url: item.streamUrl, mimeType: 'audio/mpeg', bitrateKbps: 320 },
+  ]);
+  const [hit] = (await json('/discover/tracks?q=R%26B')).items;
+  assert.deepEqual(calls[1].params, { app_name: 'AL1S_CINEMA', query: 'R&B' });
+  assert.equal(hit.artist, 'singer');
+  assert.equal(hit.poster, '');
+  const saved = await json('/streams', 201, admin('POST', { ...item, url: item.streamUrl }));
+  assert.equal(saved.item.kind, 'audio');
+  assert.equal(saved.item.format, 'mp3');
+  assert.equal(saved.item.duration, 205);
+  assert.equal(saved.item.live, false);
+  await restart();
+  assert.deepEqual((await json('/library')).items.find(i => i.id === saved.item.id), saved.item);
+});
+
+test('Radio Browser fails over, filters insecure and malformed URLs and recognizes live HLS', async t => {
+  const hls = 'https://example.org/radio.m3u8?id=1';
+  const { json, calls } = await musicFixture(t, {
+    '/bad/json/stations/search': 503,
+    '/radio/json/stations/search': [
+      { stationuuid: 'bad', url_resolved: 'http://example.org/plain', url: 'https://example.org/other' },
+      { stationuuid: 'invalid', url: 'https://' },
+      { stationuuid: 'a', name: ' FM One ', url_resolved: hls, countrycode: 'CN', tags: 'pop,jazz', bitrate: 128 },
+      { stationuuid: 'b', name: 'FM Two', url: 'https://example.org/stream', codec: 'AAC', favicon: 'http://img.example/logo' },
+    ],
+  });
+  const { items } = await json('/discover/radio?q=FM&tag=pop&country=CN&limit=2');
+  assert.deepEqual(calls.map(c => c.pathname), ['/bad/json/stations/search', '/radio/json/stations/search']);
+  assert.deepEqual(calls[1].params, {
+    hidebroken: 'true', order: 'clickcount', reverse: 'true', limit: '4', name: 'FM', tag: 'pop', countrycode: 'CN',
+  });
+  assert.deepEqual(items.map(i => i.id), ['radio:a', 'radio:b']);
+  const [first, second] = items;
+  assert.equal(first.title, 'FM One');
+  assert.equal(first.artist, 'CN · pop');
+  assert.equal(first.format, 'hls');
+  assert.equal(first.hlsUrl, hls);
+  assert.equal(first.variants[0].mimeType, 'application/vnd.apple.mpegurl');
+  assert.equal(first.variants[0].bitrateKbps, 128);
+  assert.equal(second.format, 'aac');
+  assert.equal(second.poster, '');
+  const saved = await json('/streams', 201, admin('POST', { ...second, url: second.streamUrl }));
+  assert.equal(saved.item.live, true);
+  assert.equal(saved.item.kind, 'audio');
+  assert.equal(saved.item.format, 'aac');
+});
+
+test('discovery outages degrade gracefully, retry on recovery and keep the 40 item limit', async t => {
+  const data = Array.from({ length: 45 }, (_, index) => ({ id: String(index) }));
+  let offline = true;
+  const { json } = await musicFixture(t, {
+    '/audius/tracks/search': () => offline ? 503 : { data },
+    '/bad/json/stations/search': 503,
+    '/radio/json/stations/search': 503,
+  });
+  const search = '/discover/tracks?q=Song&limit=100';
+  for (const route of [search, '/discover/radio']) {
+    const result = await json(route);
+    assert.equal(result.degraded, true);
+    assert.deepEqual(result.items, []);
+  }
+  offline = false;
+  assert.equal((await json(search)).items.length, 40);
+});
+
+test('public lyrics search cleans numbered titles and prefers synced results near the track duration', async t => {
+  const lyrics = '[00:01.00]Line';
+  const { request, calls } = await musicFixture(t, {
+    '/lrc/get': { syncedLyrics: ' ' + lyrics + '\n', plainLyrics: 'Other' },
+    '/lrc/search': [
+      { trackName: 'Song', duration: 80, syncedLyrics: 'Short' },
+      { trackName: 'Song', duration: 199, plainLyrics: 'Plain' },
+      { trackName: 'Song', duration: 201, syncedLyrics: lyrics },
+    ],
+  });
+  for (const query of ['title=01%20飞车&artist=A&album=B&duration=198.6', 'q=Song&duration=199']) {
+    const response = await request('/lyrics/search?' + query);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^text\/plain;\s*charset=utf-8/i);
+    assert.equal(await response.text(), lyrics);
+  }
+  assert.deepEqual(calls[0].params, { track_name: '飞车', artist_name: 'A', album_name: 'B', duration: '199' });
+  assert.deepEqual(calls[1].params, { q: 'Song' });
+});
+
+test('missing audio lyrics fall back to LRCLIB search and persist across restarts', async t => {
+  const lyrics = '[00:03.00]First';
+  const { dir, cacheDir, request, json, calls, restart } = await musicFixture(t, {
+    '/lrc/search': [{ trackName: 'Song', artistName: 'Artist', syncedLyrics: lyrics }],
+  });
+  const name = 'Artist - Song.flac';
+  await writeFile(path.join(dir, name), sample);
+  const id = 'vault:' + name;
+  const route = '/lyrics/' + encodeURIComponent(id);
+  assert.equal(await (await request(route)).text(), lyrics);
+  assert.deepEqual(calls.map(c => c.pathname), ['/lrc/get', '/lrc/search']);
+  assert.deepEqual(calls[1].params, { q: 'Song Artist' });
+  const hash = createHash('sha256').update(id).digest('hex').slice(0, 32);
+  assert.equal(await readFile(path.join(cacheDir, 'lyrics', hash + '.lrc'), 'utf8'), lyrics);
+  await restart();
+  assert.equal((await json('/library')).items[0].hasLyrics, true);
+  assert.equal(await (await request(route)).text(), lyrics);
+  assert.equal(calls.length, 2);
+});
+
+test('manual lyrics submitted during a slow LRCLIB fetch take precedence', { timeout: 5000 }, async t => {
+  let signalLookup, releaseLookup;
+  const started = new Promise(resolve => { signalLookup = resolve; });
+  const paused = new Promise(resolve => { releaseLookup = resolve; });
+  const { dir, request, json, restart } = await musicFixture(t, {
+    '/lrc/search': async () => {
+      signalLookup();
+      await paused;
+      return [{ trackName: 'Song', syncedLyrics: '[00:01.00]Automatic' }];
+    },
+  });
+  await writeFile(path.join(dir, 'Song.mp3'), sample);
+  const route = '/lyrics/vault:Song.mp3';
+  const manual = '[00:00.50]Manual';
+  const pending = request(route).then(response => response.text());
+  let timer, received;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Manual lyrics blocked by upstream lookup')), 3000);
+  });
+  try {
+    await Promise.race([started, deadline]);
+    await Promise.race([json(route, 200, { method: 'POST', headers: auth, body: manual }), deadline]);
+  } finally {
+    clearTimeout(timer);
+    releaseLookup();
+    received = await pending;
+  }
+  assert.equal(received, manual);
+  await restart();
+  assert.equal(await (await request(route)).text(), manual);
+});
+
+test('LRCLIB misses are cached and videos never trigger a lyric lookup', async t => {
+  const { dir, json, calls } = await musicFixture(t);
+  await writeFile(path.join(dir, 'Unknown.mp3'), sample);
+  await writeFile(path.join(dir, 'Film.mp4'), sample);
+  await json('/lyrics/vault:Unknown.mp3', 404);
+  await json('/lyrics/vault:Unknown.mp3', 404);
+  await json('/lyrics/search?title=Unknown', 404);
+  await json('/lyrics/vault:Film.mp4', 404);
+  assert.deepEqual(calls.map(c => c.pathname), ['/lrc/search']);
+});
+
+test('metadata lookup merges, deduplicates and ranks same-title recordings by duration', async t => {
+  const long = {
+    trackName: '飞车', artistName: 'Group', collectionName: 'Concert', trackTimeMillis: 412690,
+    releaseDate: '2016-08-12T00:00:00Z', artworkUrl100: 'http://art.example/100x100bb.jpg',
+  };
+  const close = {
+    title: '飞车', length: 201000, 'artist-credit': [{ artist: { name: 'Singer' } }],
+    releases: [{ id: 'release-id', title: 'Record', date: '2021-11-02' }],
+  };
+  const { json, calls, base } = await musicFixture(t, {
+    '/itunes/search': { results: [long, long] },
+    '/mb/recording/': { recordings: [close] },
+  });
+  const lookup = () => json('/metadata/lookup', 200, admin('POST', { filename: '01 飞车.flac', duration: 200 }));
+  const { candidates } = await lookup();
+  assert.deepEqual((await lookup()).candidates, candidates);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.find(c => c.pathname === '/itunes/search').params,
+    { term: '飞车', entity: 'song', limit: '8', country: 'cn' });
+  assert.deepEqual(calls.find(c => c.pathname === '/mb/recording/').params,
+    { query: '飞车', fmt: 'json', limit: '6' });
+  assert.deepEqual(candidates.map(c => c.source), ['musicbrainz', 'itunes']);
+  const [first, second] = candidates;
+  assert.ok(first.score > second.score);
+  assert.deepEqual(musicFields(first), { title: '飞车', artist: 'Singer', album: 'Record' });
+  assert.equal(first.durationSec, 201);
+  assert.equal(first.poster, base + '/covers/release/release-id/front-500');
+  assert.equal(first.releaseYear, 2021);
+  assert.equal(second.durationSec, 413);
+  assert.equal(second.poster, 'https://art.example/600x600bb.jpg');
+  assert.equal(second.releaseYear, 2016);
+});
+
+test('auto enrichment uses one available source, saves lyrics and protects local album art', async t => {
+  const song = { title: '飞车', artist: 'Singer', album: 'Record' };
+  const lyrics = '[00:01.00]First';
+  const { dir, cacheDir, dataFile, json, request, calls, restart } = await musicFixture(t, {
+    '/itunes/search': { results: [{
+      trackName: song.title, artistName: song.artist, collectionName: song.album,
+      trackTimeMillis: 201000, artworkUrl100: 'https://art.example/100x100bb.jpg',
+    }] },
+    '/mb/recording/': 503,
+    '/lrc/get': { syncedLyrics: lyrics },
+  });
+  const name = '01 飞车.flac';
+  const file = path.join(dir, name);
+  await writeFile(file, sample);
+  const info = await stat(file);
+  const signature = info.size + ':' + info.mtimeMs;
+  const hash = createHash('sha256').update(name + '\0' + signature).digest('hex').slice(0, 32);
+  const probe = { signature, hash, probeVersion: 2, duration: 200, hasThumb: true, transcodeStatus: 'ready' };
+  await mkdir(path.join(cacheDir, 'thumbs'), { recursive: true });
+  await writeFile(path.join(cacheDir, 'thumbs', hash + '.webp'), sample);
+  await writeFile(dataFile, JSON.stringify({ vaultMeta: { [name]: { probe } }, remoteItems: [] }));
+  const id = encodeURIComponent('vault:' + name);
+  const enrich = body => json('/items/' + id + '/enrich', 200, admin('POST', body));
+  const result = await enrich({});
+  assert.equal(result.matched, true);
+  assert.deepEqual(musicFields(result.item), song);
+  assert.equal(result.item.poster, '/media-thumbs/' + hash + '.webp');
+  assert.equal(result.lyricsFound, true);
+  assert.equal(result.item.hasLyrics, true);
+  assert.deepEqual(calls.find(c => c.pathname === '/lrc/get').params,
+    { track_name: song.title, artist_name: song.artist, album_name: song.album, duration: '200' });
+  await restart();
+  assert.deepEqual((await json('/library')).items[0], result.item);
+  assert.equal(await (await request('/lyrics/' + id)).text(), lyrics);
+  const candidate = { ...song, title: 'Revised', poster: 'https://art.example/other.jpg' };
+  const edited = await enrich({ candidate, overwritePoster: true });
+  assert.equal(edited.matched, true);
+  assert.equal(edited.item.title, candidate.title);
+  assert.equal(edited.item.poster, candidate.poster);
+  assert.equal(calls.length, 3);
+});
+
+test('weak matches leave remote items intact and explicit candidates persist', async t => {
+  const { json, restart } = await musicFixture(t, {
+    '/itunes/search': { results: [{ trackName: 'Unrelated', artistName: 'Someone' }] },
+    '/mb/recording/': { recordings: [] },
+  });
+  const { item } = await json('/streams', 201, admin('POST', { title: 'Untitled', url: 'https://cdn.example/clip.mp3' }));
+  const route = '/items/' + encodeURIComponent(item.id) + '/enrich';
+  const weak = await json(route, 200, admin('POST', { auto: true }));
+  assert.equal(weak.matched, false);
+  assert.deepEqual(musicFields(weak.item), musicFields(item));
+  const candidate = { title: 'Song', artist: 'Artist', album: 'Album', poster: 'https://art.example/manual.jpg' };
+  const edited = await json(route, 200, admin('POST', { candidate }));
+  assert.deepEqual(musicFields(edited.item), musicFields(candidate));
+  assert.equal(edited.item.poster, candidate.poster);
+  await restart();
+  assert.deepEqual((await json('/library')).items.find(i => i.id === item.id), edited.item);
+});
+
+test('a manual metadata edit during lookup cannot be overwritten by a stale result', { timeout: 5000 }, async t => {
+  const route = '/items/vault:Artist%20-%20Song.mp3';
+  let editStatus;
+  const { dir, request, json, restart } = await musicFixture(t, {
+    '/itunes/search': async () => {
+      const edit = await request(route, { ...admin('PATCH', { artist: 'Manual' }), signal: AbortSignal.timeout(2000) })
+        .catch(() => null);
+      editStatus = edit?.status;
+      await edit?.text();
+      return { results: [{ trackName: 'Song', artistName: 'Artist', collectionName: 'Record' }] };
+    },
+    '/mb/recording/': { recordings: [] },
+  });
+  await writeFile(path.join(dir, 'Artist - Song.mp3'), sample);
+  await json(route + '/enrich', 409, admin('POST', {}));
+  assert.equal(editStatus, 200);
+  await restart();
+  assert.deepEqual(musicFields((await json('/library')).items[0]), { title: 'Song', artist: 'Manual', album: '' });
+});
+
+test('lyrics-only enrichment uses the saved remote duration and skips metadata providers', async t => {
+  const { json, request, calls } = await musicFixture(t, { '/lrc/get': { plainLyrics: 'A line' } });
+  const { item } = await json('/streams', 201, admin('POST', {
+    title: 'Song', artist: 'Artist', duration: 209.6, kind: 'audio', url: 'https://example.org/stream',
+  }));
+  const result = await json('/items/' + item.id + '/enrich', 200, admin('POST', { auto: false }));
+  assert.equal(result.matched, false);
+  assert.equal(result.lyricsFound, true);
+  assert.equal(await (await request('/lyrics/' + item.id)).text(), 'A line');
+  assert.deepEqual(calls.map(c => [c.pathname, c.params.duration]), [['/lrc/get', '210']]);
+});
+
+test('batch enrichment defaults to incomplete vault audio and stores metadata and lyrics', async t => {
+  const { json, dir, calls, restart, request } = await musicFixture(t, {
+    '/itunes/search': { results: [{ trackName: 'Song', artistName: 'Artist', collectionName: 'Record' }] },
+    '/mb/recording/': { recordings: [] },
+    '/lrc/get': { plainLyrics: 'First line' },
+  });
+  const name = 'Artist - Song.mp3';
+  for (const file of [name, 'Artist - Album - Other.flac', 'Film.mp4']) await writeFile(path.join(dir, file), sample);
+  const result = await json('/library/enrich', 200, admin('POST', {}));
+  assert.deepEqual(result.updatedIds, ['vault:' + name]);
+  assert.equal(result.updatedCount, 1);
+  assert.ok(Number.isInteger(result.skippedCount));
+  await restart();
+  const track = (await json('/library')).items.find(i => i.filename === name);
+  assert.deepEqual(musicFields(track), { title: 'Song', artist: 'Artist', album: 'Record' });
+  assert.equal(track.hasLyrics, true);
+  assert.equal(await (await request('/lyrics/' + encodeURIComponent(track.id))).text(), 'First line');
+  assert.equal(calls.length, 3);
+});
+
+test('batch enrichment respects selected IDs, limits work to 30 and can resume with onlyMissing', async t => {
+  const { json, dir } = await musicFixture(t, {
+    '/itunes/search': { results: [{ trackName: 'Song', artistName: 'Artist', collectionName: 'Record' }] },
+    '/mb/recording/': { recordings: [] },
+  });
+  const names = Array.from({ length: 32 }, (_, index) => (index + 1) + ' Artist - Song.mp3');
+  await Promise.all(names.map(name => writeFile(path.join(dir, name), sample)));
+  const ids = names.slice(1).map(name => 'vault:' + name);
+  const batch = () => json('/library/enrich', 200, admin('POST', { ids, onlyMissing: true }));
+  const first = await batch();
+  assert.equal(first.updatedCount, 30);
+  assert.equal(first.skippedCount, 1);
+  assert.equal(new Set(first.updatedIds).size, 30);
+  assert.ok(first.updatedIds.every(id => ids.includes(id)));
+  const next = await batch();
+  assert.deepEqual(next.updatedIds, ids.filter(id => !first.updatedIds.includes(id)));
+  const { items } = await json('/library');
+  assert.equal(items.find(i => i.filename === names[0]).album, '');
+  assert.equal(items.filter(i => ids.includes(i.id) && i.album === 'Record').length, 31);
 });
 
 async function mockDrive(t, { alist = false, redirect } = {}) {
@@ -750,15 +1131,7 @@ async function mockDrive(t, { alist = false, redirect } = {}) {
     }
     res.writeHead(200, { ...headers, 'Content-Length': sample.length }).end(sample);
   });
-  t.after(() => new Promise(resolve => {
-    server.close(resolve);
-    server.closeAllConnections();
-  }));
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, host, resolve);
-  });
-  const url = 'http://' + host + ':' + server.address().port;
+  const url = await listenLoopback(t, server);
   return { calls, url, config: { name: 'NAS', type: 'webdav', baseUrl: url + '/dav', rootPath: '/music', username, password } };
 }
 

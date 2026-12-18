@@ -1,4 +1,4 @@
-import { mediaItem, mediaUrl, request } from './mediaClient';
+import { api, encode, mediaItem, mediaUrl, request } from './mediaClient';
 import { fallbackItems } from '../data/fallback';
 
 export { fallbackItems, mediaUrl };
@@ -7,6 +7,7 @@ export {
   createSessionItem, verifyAdmin, saveStream, importFromUrl, updateItem, deleteItem,
   saveLyrics, fetchConnectors, saveConnector, deleteConnector, testConnector,
   browseConnector, importFromConnector, uploadFileChunked,
+  lookupMetadata, enrichItem, enrichLibrary,
 } from './hubApi';
 
 export async function fetchLibrary(signal) {
@@ -46,8 +47,20 @@ export async function fetchSystemStatus(signal) {
 }
 
 export async function fetchLyrics(item, signal) {
-  if (typeof item.lyrics === 'string' && item.lyrics) return item.lyrics;
-  if (!item.lyricsUrl) return '';
-  const data = await request(mediaUrl(item.lyricsUrl), { signal, lyrics: true });
-  return typeof data === 'string' ? data : data?.lyrics ?? data?.lrc ?? '';
+  const { title = '', artist = '', album = '', duration = 0 } = item;
+  let path;
+  if (item.lyricsUrl || item.source === 'vault' || item.source === 'stream' || item.source === 'remote') {
+    path = encode(item.id);
+  } else {
+    if (item.demo || item.kind !== 'audio' ||
+      (item.lyrics && item.source !== 'discover' && item.source !== 'session')) return item.lyrics || '';
+    path = 'search?' + new URLSearchParams({ title, artist, album, duration });
+  }
+  try {
+    const data = await request(`${api}/lyrics/${path}`, { signal, lyrics: true });
+    return typeof data === 'string' ? data : data?.syncedLyrics || data?.lyrics || data?.lrc || data?.plainLyrics || '';
+  } catch (error) {
+    if (error.status === 404) return '';
+    throw error;
+  }
 }

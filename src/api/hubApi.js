@@ -42,11 +42,35 @@ export async function verifyAdmin(key) {
 
 async function addUrl(path, key, { url, ...metadata }) {
   const data = { ...optionalMetadata(metadata), url: remoteUrl(url).href };
-  return mediaItem(await request(path, { method: 'POST', key, data, timeout: 120000 }), data);
+  const result = await request(path, { method: 'POST', key, data, timeout: 120000 });
+  // A saved station can have an opaque URL and a response containing only its ID.
+  const item = result?.item ?? result;
+  return mediaItem(path === '/streams' ? { ...data, ...item } : item, data);
 }
 
-export const saveStream = (key, data) => addUrl('/streams', key, data);
+export function saveStream(key, { url, streamUrl, kind, artist, album, poster, live, ...metadata }) {
+  return addUrl('/streams', key, { ...metadata, url: url || streamUrl, kind, artist, album, poster, live });
+}
 export const importFromUrl = (key, data) => addUrl('/import-url', key, data);
+
+export async function lookupMetadata(key, { title, artist, album, duration, filename }, signal) {
+  const result = await request('/metadata/lookup', {
+    method: 'POST', key, data: { title, artist, album, duration, filename }, signal,
+  });
+  return Array.isArray(result) ? result : result?.candidates ?? result?.matches ?? result?.items ?? result?.results ?? [];
+}
+
+export function enrichItem(key, id, { candidate, auto, overwritePoster }, signal) {
+  return request(`/items/${encode(id)}/enrich`, {
+    method: 'POST', key, data: { candidate, auto, overwritePoster }, signal, timeout: 60000,
+  });
+}
+
+export function enrichLibrary(key, { ids, onlyMissing = true } = {}, signal) {
+  return request('/library/enrich', {
+    method: 'POST', key, data: { ids, onlyMissing }, signal, timeout: 300000,
+  });
+}
 
 export function updateItem(key, id, data, signal) {
   return request(`/items/${encode(id)}`, { method: 'PATCH', key, data, signal });

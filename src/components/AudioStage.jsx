@@ -101,7 +101,7 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
   const [volume, setVolume] = useState(.8);
   const [muted, setMuted] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const duration = length || Number(item.duration) || 0;
+  const duration = item.live ? 0 : length || Number(item.duration) || 0;
   const byline = artistAlbum(item);
   const source = options.find(o => o.id === quality);
   const rate = Number(item.sampleRate || item.sampleRateHz);
@@ -125,6 +125,7 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
   }, [muted, volume, speed, engine.elementKey, source?.url]);
 
   function seek(seconds) {
+    if (item.live) return;
     const value = Math.max(0, Math.min(duration || Infinity, seconds));
     setCurrent(value);
     engine.seek(value);
@@ -174,7 +175,7 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
 
   return <section className="listening" aria-label="音乐播放器"
     style={{ '--tone': color?.key === item.poster && color?.rgb || '193 71 34' }}>
-    <audio key={engine.elementKey} ref={audioRef} preload="none" loop={mode === 'repeat-one'}
+    <audio key={engine.elementKey} ref={audioRef} preload="none" loop={!item.live && mode === 'repeat-one'}
       onPlaying={() => onPlaying(true)} onPause={() => onPlaying(false)}
       onTimeUpdate={e => { if (e.currentTarget.readyState) setCurrent(e.currentTarget.currentTime); }}
       onLoadedMetadata={buffer} onDurationChange={buffer} onProgress={buffer}
@@ -189,10 +190,12 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
       <h1 title={item.title} data-long={item.title.length > 13}>{item.title}</h1>
       {byline && <p className="byline" title={byline}>{byline}</p>}
       <div className="chain">
-        <Selector label="播放音质" align="left" options={options.map(o => [o.id, o.label])}
-          value={quality} onChange={setQuality}>
-          {signal}<Icon name="down" size={13}/>
-        </Selector>
+        {item.live || item.source === 'discover' && options.length === 1 ?
+          <span className="stream-label">{item.live ? '电台' : '曲库'}</span> :
+          <Selector label="播放音质" align="left" options={options.map(o => [o.id, o.label])}
+            value={quality} onChange={setQuality}>
+            {signal}<Icon name="down" size={13}/>
+          </Selector>}
       </div>
       <Waveform key={item.id} {...{ item, current, duration, ranges, seek }}/>
       <div className="transport-row" data-transport="">
@@ -200,10 +203,10 @@ export default function AudioStage({ item, playRequest, onPlaying, playing, onPr
           aria-pressed={mode === 'repeat-one'}
           onClick={() => setMode(modes[(modeIndex + 1) % modes.length][0])}/>
         <Tool label="上一首" icon="prev" size={23} onClick={onPrev}/>
-        <Tool label="后退 10 秒" icon="back" size={22} onClick={() => seek(current - 10)}/>
+        <Tool label="后退 10 秒" icon="back" size={22} disabled={item.live} onClick={() => seek(current - 10)}/>
         <Tool className="play-disc" label={error ? '重试' : playing || loading ? '暂停' : '播放'}
           onClick={engine.togglePlay} icon={loading ? 'refresh' : playing ? 'pause' : 'play'} size={30} aria-busy={loading}/>
-        <Tool label="前进 10 秒" icon="forward" size={22} onClick={() => seek(current + 10)}/>
+        <Tool label="前进 10 秒" icon="forward" size={22} disabled={item.live} onClick={() => seek(current + 10)}/>
         <Tool label="下一首" icon="next" size={23} onClick={onNext}/>
         <Tool icon="shuffle" label="随机播放" aria-pressed={mode === 'shuffle'}
           onClick={() => setMode(mode === 'shuffle' ? 'repeat-all' : 'shuffle')} size={20}/>

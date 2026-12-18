@@ -108,10 +108,49 @@ cache URL prefixes, and the equivalent `/api/cache/{audio,hls,thumbs}/...` route
   item to revoke its proxy URL. S3-compatible mounts use public object URLs.
   Private S3 signing and custom webhook browsing are reserved for future work.
 
+## Discovery and enrichment
+
+All paths below use the Node `/api` prefix. Use `/media-api` through Nginx.
+
+| Public GET | Behavior |
+| --- | --- |
+| `/api/discover/tracks?q=&genre=&limit=20` | Search Audius or request trending tracks when `q` is empty. |
+| `/api/discover/radio?q=&tag=&country=&limit=24` | Search Radio Browser mirrors for HTTPS stations. |
+| `/api/lyrics/search?title=&artist=&album=&duration=` | Return LRCLIB text or 404. Accepts `q` as an alternative to `title`. |
+| `/api/lyrics/:id` | Read cached or sibling lyrics. For audio without local lyrics, request LRCLIB and save successful results under `CACHE_DIR/lyrics`. |
+
+Discovery returns at most 40 items. The browser plays provider URLs directly.
+An outage returns an empty list with `degraded: true`. To save a track with
+`POST /api/streams`, pass its `streamUrl` as `url` and include `title`, `kind`,
+`format`, `live` and any available artist, album, poster and duration fields.
+
+Send JSON and the `X-Admin-Key` header for these POST requests.
+
+* `/api/metadata/lookup` accepts `title`, `artist`, `album`, `duration` in seconds
+  and `filename`. It returns up to eight ranked iTunes and MusicBrainz matches.
+* `/api/items/:id/enrich` accepts a selected `candidate` or automatically uses
+  the top result at a score of 70 or higher out of 100. Existing covers stay
+  in place unless `overwritePoster` is true. Set `auto` to false without a
+  candidate to look up lyrics alone. A conflicting edit returns HTTP 409.
+* `/api/library/enrich` with `{}` fills gaps in vault audio missing artist or
+  album. Pass `ids` to target specific vault or remote audio items. With
+  explicit IDs, set `onlyMissing` to true to keep existing fields. A batch
+  processes up to 30 eligible tracks sequentially. `skippedCount` includes
+  eligible tracks beyond the cap and tracks with no changes.
+
+Lookups send song details to the configured services. Media files stay on
+their original hosts. Each server caches up to 200 lookups for five minutes,
+with a one-hour lifetime for confirmed lyrics misses. To override providers,
+set `AUDIUS_BASE`, `RADIO_BASES` (comma-separated), `LRCLIB_BASE`, `ITUNES_BASE`,
+`MUSICBRAINZ_BASE` or `COVER_ART_BASE`. The corresponding `createMediaServer`
+options are `audiusBase`, `radioBases` (array), `lrclibBase`, `itunesBase`,
+`musicbrainzBase` and `coverArtBase`.
+
 ## Verification
 
 Run `node --test server/media-server.test.mjs` from the project root.
-The default suite uses temporary vaults and a loopback WebDAV server.
+The default suite uses temporary vaults and loopback servers for WebDAV
+and all discovery, metadata and lyrics providers.
 On an encoder host, `AL1S_TEST_FFMPEG=1 node --test server/media-server.test.mjs`
 also checks real FLAC, MP3, M4A, OGG and WAV uploads, including raw GBK ID3v1
 tags. It verifies cache migration, album art, AAC output and two HLS videos.

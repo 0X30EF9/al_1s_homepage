@@ -103,6 +103,8 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
 .chain { margin-top: 14px; }
+.stream-label { color: var(--muted); font-size: 12px; letter-spacing: .12em; }
+.transport-row button:disabled { opacity: .32; }
 .chain .selector > button {
   border-radius: 5px; padding: 4px 8px; color: #e1c1a5;
   font: 500 11px/1.5 var(--mono), var(--sans); border: 1px solid #e7a36b38; background: #cf894311;

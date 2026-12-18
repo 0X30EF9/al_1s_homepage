@@ -12,6 +12,7 @@ function seek(forward) {
 }
 
 const icons = {
+  compass: <><circle cx="12" cy="12" r="9.5"/><path d="m16.2 7.8-2.4 6-6 2.4 2.4-6z"/></>,
   cloud: <path d="M7 19a5 5 0 1 1 0-10 6.5 6.5 0 0 1 12.6 1.9A4.2 4.2 0 0 1 18 19Z"/>,
   folder: <path d="M2 6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/>,
   headphones: <><path d="M3 15v-3a9 9 0 1 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></>,

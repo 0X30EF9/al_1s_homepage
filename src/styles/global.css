@@ -132,11 +132,14 @@ svg { flex-shrink: 0; vertical-align: middle; }
   .colophon { flex-direction: column; padding-bottom: 22px; }
   .screening { gap: 20px; }
 }
+@media (max-width: 395px) {
+  .open-drawer { padding: 0; width: 32px; justify-content: center; }
+  .open-drawer span { display: none; }
+}
 @media (max-width: 365px) {
   .brand strong { font-size: 14px; }
   .brand svg { width: 20px; }
   .rooms { gap: 10px; }
-  .open-drawer { padding-inline: 5px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

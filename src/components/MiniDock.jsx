@@ -29,11 +29,15 @@ function DockProgress({ transportRef, item }) {
   </div>;
 }
 
-export default function MiniDock({ screen, transportRef, current, playing, onNext, toTop }) {
+export default function MiniDock({ screen, transportRef, current, playing, onNext, toTop, discovering }) {
   const [visible, setVisible] = useState(false);
+  const [playedId, setPlayedId] = useState(null);
+  useEffect(() => {
+    if (playing) setPlayedId(current?.id);
+  }, [playing, current?.id]);
   useEffect(() => {
     const stage = screen.current;
-    if (!stage) return;
+    if (!stage || discovering) return;
     let frame;
     const sync = () => {
       frame = null;
@@ -52,9 +56,9 @@ export default function MiniDock({ screen, transportRef, current, playing, onNex
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
-  }, [screen, current?.kind]);
+  }, [screen, current?.kind, discovering]);
 
-  if (!visible || !current) return null;
+  if (!current || !(discovering ? playing || playedId === current.id : visible)) return null;
   const audio = current.kind === 'audio';
   const byline = artistAlbum(current) || (!audio && (current.subtitle || current.format?.toUpperCase()));
   return <aside className="mini-dock" aria-label="迷你播放器">

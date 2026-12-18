@@ -10,13 +10,14 @@ import useMediaSession from './hooks/useMediaSession';
 
 const CinemaPlayer = lazy(() => import('./components/CinemaPlayer'));
 const MediaDrawer = lazy(() => import('./components/MediaDrawer'));
+const DiscoverView = lazy(() => import('./components/DiscoverView'));
 const adminStorage = 'al-1s:admin';
 function savedKey() {
   try { return sessionStorage.getItem(adminStorage) || ''; }
   catch { return ''; }
 }
 
-function Header({ music, onOpen, switchRoom }) {
+function Header({ room, onOpen, switchRoom }) {
   return <header className="masthead">
     <div className="wrap masthead-inner">
       <a href="#top" className="brand" aria-label="AL-1S CINEMA">
@@ -26,10 +27,11 @@ function Header({ music, onOpen, switchRoom }) {
         <strong>AL-1S</strong><span>CINEMA</span>
       </a>
       <nav className="rooms" aria-label="播放空间">
-        <button aria-current={music} onClick={() => switchRoom('audio')}><Icon name="headphones" size={17}/>听音室</button>
-        <button aria-current={!music} onClick={() => switchRoom('video')}><Icon name="film" size={18}/>影院</button>
+        <button aria-current={room === 'audio'} onClick={() => switchRoom('audio')}><Icon name="headphones" size={17}/>听音室</button>
+        <button aria-current={room === 'video'} onClick={() => switchRoom('video')}><Icon name="film" size={18}/>影院</button>
+        <button aria-current={room === 'discover'} onClick={() => switchRoom('discover')}><Icon name="compass" size={18}/>发现</button>
       </nav>
-      <button className="open-drawer" onClick={onOpen}><Icon name="plus" size={17}/>上传 / 网盘</button>
+      <button className="open-drawer" aria-label="上传 / 网盘" onClick={onOpen}><Icon name="plus" size={17}/><span>上传 / 网盘</span></button>
     </div>
   </header>;
 }
@@ -113,6 +115,9 @@ export default function App() {
   const { library, refreshing, refresh } = useLibrary();
   const [session, setSession] = useState([]);
   const [selection, setSelection] = useState({ kind: 'audio', request: 0 });
+  const [discovering, setDiscovering] = useState(false);
+  const [discoveryQueue, setDiscoveryQueue] = useState(null);
+  const [lyricsRevision, setLyricsRevision] = useState(0);
   const [queues, setQueues] = useState({});
   const [mode, setMode] = useState('repeat-all');
   const [theater, setTheater] = useState(false);
@@ -124,6 +129,7 @@ export default function App() {
     catch { return new Set(); }
   });
   const screen = useRef(null);
+  const discovery = useRef(null);
   const transportRef = useRef(null);
   const lastId = useRef({});
   const items = useMemo(() => {
@@ -134,9 +140,11 @@ export default function App() {
   const { kind, id, request } = selection;
   const music = kind === 'audio';
   const playlist = useMemo(() => items.filter(item => item.kind === kind), [kind, items]);
-  const byId = useMemo(() => new Map(playlist.map(item => [item.id, item])), [playlist]);
-  const queue = useMemo(() => queues[kind] ? queues[kind].map(key => byId.get(key)).filter(Boolean) : playlist,
-    [byId, queues, playlist, kind]);
+  // Discovery is a playback source, never part of the personal shelf.
+  const results = music ? discoveryQueue : null;
+  const byId = useMemo(() => new Map(playlist.concat(results || []).map(item => [item.id, item])), [playlist, results]);
+  const queue = useMemo(() => queues[kind] ? queues[kind].map(key => byId.get(key)).filter(Boolean) : results || playlist,
+    [byId, queues, playlist, results, kind]);
   const current = byId.get(id) || playlist[0];
   const pending = library.pending && !current;
   useEffect(() => {
@@ -149,6 +157,11 @@ export default function App() {
   const onOpen = () => setDrawer({ initialTab: 'upload' });
   const toTop = () => screen.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   const setQueue = (type, ids) => setQueues(prev => ({ ...prev, [type]: ids }));
+  const refreshAfterEdit = useCallback(async () => {
+    const entries = await refresh();
+    setLyricsRevision(value => value + 1);
+    return entries;
+  }, [refresh]);
 
   function favorite(track) {
     const next = new Set(favorites);
@@ -159,7 +172,8 @@ export default function App() {
   }
 
   function switchRoom(type) {
-    if (type !== kind) {
+    setDiscovering(type === 'discover');
+    if (type !== 'discover' && type !== kind) {
       setPlaying(false);
       setTheater(false);
       setSelection({ kind: type, id: lastId.current[type], request: 0 });
@@ -167,18 +181,29 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function play(item, automatic = false) {
+  function play(item, automatic = false, discoveryList) {
     if (!item) return;
-    if (!items.some(entry => entry.id === item.id)) setSession(list => [...list, item]);
     const order = queues[item.kind];
-    if (order && !order.includes(item.id)) setQueue(item.kind, [...order, item.id]);
+    if (discoveryList) {
+      setDiscoveryQueue(discoveryList);
+      setQueue('audio', null);
+    } else if (item.source !== 'discover') {
+      if (!items.some(entry => entry.id === item.id)) setSession(list => [...list, item]);
+      if (item.kind === 'audio' && discoveryQueue && !order?.includes(item.id)) {
+        setDiscoveryQueue(null);
+        setQueue('audio', null);
+      } else if (order && !order.includes(item.id)) setQueue(item.kind, [...order, item.id]);
+    }
     lastId.current[item.kind] = item.id;
     setSelection(prev => ({ kind: item.kind, id: item.id, request: prev.request + 1 }));
     if (item.kind !== kind) setTheater(false);
     setPlaying(false);
     if (automatic) return;
     setDrawer(null);
-    if (!document.fullscreenElement && screen.current.getBoundingClientRect().top < -5) toTop();
+    if (discovering) {
+      setDiscovering(false);
+      window.scrollTo({ top: 0 });
+    } else if (!document.fullscreenElement && screen.current.getBoundingClientRect().top < -5) toTop();
   }
 
   function advance(direction, ended = false) {
@@ -190,6 +215,12 @@ export default function App() {
     }
     if (ended && !music && next === 0) return;
     play(queue[next], true);
+  }
+
+  function addToQueue(track) {
+    const source = track.kind === 'audio' && discoveryQueue ? discoveryQueue : items.filter(i => i.kind === track.kind);
+    const ids = queues[track.kind] || source.map(i => i.id);
+    setQueue(track.kind, [...ids.filter(key => key !== track.id), track.id]);
   }
 
   function changeKey(key) {
@@ -204,40 +235,49 @@ export default function App() {
   const onPrev = () => advance(-1);
   useMediaSession(current, playing, transportRef, onNext, onPrev);
   const controls = { item: current, playRequest: byId.has(id) ? request : 0, playing, onPlaying: setPlaying,
-    disabled: !!drawer, onEnded: () => advance(1, true), onNext, onPrev, transportRef, onOpen };
+    disabled: !!drawer || discovering, onEnded: () => advance(1, true), onNext, onPrev, transportRef, onOpen };
   const common = { current, playing, onPlay: play, favorites, favorite, onOpen };
   return <div id="top">
-    <Header {...{ music, onOpen, switchRoom }}/>
+    <Header room={discovering ? 'discover' : kind} {...{ onOpen, switchRoom }}/>
     <main className="wrap">
-      <div ref={screen} className={'screening' + (!music && theater ? ' is-theater' : '')}>
-        {pending ? <div className="waiting-room" role="status" aria-label="加载中"><Icon name="refresh" size={22}/></div>
-          : music ? <AudioStage {...controls} mode={mode} setMode={setMode}
-          liked={favorites.has(current?.id)} onLike={() => favorite(current)}/>
-          : <Suspense fallback={<div className="cinema"/>}>
-            <CinemaPlayer {...controls} theater={theater} onTheater={() => setTheater(t => !t)}/>
-          </Suspense>}
-        {!pending && (music || !theater) && <RoomPanel {...common} {...{ music, transportRef, queue }}
-          onShuffle={() => setQueue(kind, reorder(queue.map(i => i.id)))}
-          onClear={() => setQueue(kind, [])} onRestore={() => setQueue(kind, null)}
-          onLyrics={serverItems.includes(current) ? () => setDrawer({initialTab:'manage', lyricsId:current.id}) : null}
-          admin={!!adminKey}/>}
+      <div hidden={discovering}>
+        <div ref={screen} className={'screening' + (!music && theater ? ' is-theater' : '')}>
+          {pending ? <div className="waiting-room" role="status" aria-label="加载中"><Icon name="refresh" size={22}/></div>
+            : music ? <AudioStage {...controls} mode={mode} setMode={setMode}
+            liked={favorites.has(current?.id)} onLike={() => favorite(current)}/>
+            : <Suspense fallback={<div className="cinema"/>}>
+              <CinemaPlayer {...controls} theater={theater} onTheater={() => setTheater(t => !t)}/>
+            </Suspense>}
+          {!pending && (music || !theater) && <RoomPanel {...common} {...{ music, transportRef, queue, lyricsRevision }}
+            visible={!discovering}
+            onShuffle={() => setQueue(kind, reorder(queue.map(i => i.id)))}
+            onClear={() => setQueue(kind, [])} onRestore={() => setQueue(kind, null)}
+            onLyrics={serverItems.includes(current) ? () => setDrawer({initialTab:'manage', lyricsId:current.id}) : null}
+            admin={!!adminKey}/>}
+        </div>
+        {!pending && <MediaShelf {...common} {...{ items, refreshing, kind }}
+          categories={library.categories} onRefresh={refresh}
+          onToggle={() => transportRef.current?.toggle()}
+          canEdit={item => !!adminKey && serverItems.includes(item)}
+          onManage={action => setDrawer({ initialTab:'manage', ...action })}
+          onAdd={addToQueue}/>}
       </div>
-      {!pending && <MediaShelf {...common} {...{ items, refreshing, kind }}
-        categories={library.categories} onRefresh={refresh}
-        onToggle={() => transportRef.current?.toggle()}
-        canEdit={item => !!adminKey && serverItems.includes(item)}
-        onManage={action => setDrawer({ initialTab:'manage', ...action })}
-        onAdd={track => {
-          const ids = queues[track.kind] || items.filter(i => i.kind === track.kind).map(i => i.id);
-          setQueue(track.kind, [...ids.filter(key => key !== track.id), track.id]);
-        }}/>}
+      {discovering && <Suspense fallback={<div className="waiting-room" role="status">载入中…</div>}>
+        <DiscoverView {...{ adminKey, current, playing }} cache={discovery} library={serverItems} onRefresh={refresh}
+          onPlay={(item, list) => play(item, false, list)}
+          onUnlock={onUnlocked => {
+            changeKey('');
+            setDrawer({ onUnlocked: key => { setDrawer(null); onUnlocked(key); } });
+          }}/>
+      </Suspense>}
     </main>
     <Colophon />
-    <MiniDock {...{ screen, transportRef, current, playing, onNext, toTop }}/>
+    <MiniDock {...{ screen, transportRef, current, playing, onNext, discovering }}
+      toTop={discovering ? () => switchRoom(kind) : toTop}/>
     {drawer && <Suspense fallback={<div role="status" className="loading-hub" aria-label="加载中"><Icon name="refresh" size={22}/></div>}>
       <MediaDrawer {...drawer} adminKey={adminKey} onAdminKey={changeKey}
         items={serverItems} offline={library.offline} onPlay={play} onSession={play}
-        onClose={() => setDrawer(null)} onRefresh={refresh} />
+        onClose={() => setDrawer(null)} onRefresh={refreshAfterEdit} />
     </Suspense>}
   </div>;
 }

@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+export const LYRICS_LIMIT = 256 * 1024;
+
 export const mimeTypes = new Map(Object.entries({
   mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
   mkv: 'video/x-matroska', mp3: 'audio/mpeg', flac: 'audio/flac', wav: 'audio/wav',
@@ -82,7 +84,7 @@ export function fingerprint(filename, info) {
 const genericFolders = new Set([
   'music', 'audio', 'media', 'downloads', '音乐', '网盘', '云盘', 'share', 'public', '.', '..',
 ]);
-const trackPrefix = /^(?:\[\d{1,3}\](?:\s*[-–—_])?|\d{1,3}(?:\.(?!\d)|\s*[-–—_]))\s*/;
+const trackPrefix = /^(?:\[\d{1,3}\][\s._–—-]*|\d{1,3}[\s._–—-]+)/;
 const albumSuffix = /(?:《([^《》]+)》|\[([^\[\]]+)\]|\(([^()]+)\)|（([^（）]+)）)$/u;
 const versionLabel = /\b(?:live|remix|mix|edit|instrumental|acoustic|remaster(?:ed)?|version|demo|feat(?:uring)?|ft)\b|伴奏|现场|纯音乐|混音/i;
 const qualityLabel = /\b(?:hi[- ]?res|lossless|flac|mp3|aac|wav|\d+\s*(?:k(?:bps)?|bit|khz))\b|无损/i;

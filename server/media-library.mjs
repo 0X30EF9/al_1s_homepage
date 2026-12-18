@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import { canAutoApply } from './discover.mjs';
 import { createTranscoder, PROBE_VERSION } from './transcoder.mjs';
 import {
-  atomicWrite, checkedDir, digest, extension, fail, fileInfo, fingerprint, json, limitedBody,
-  metadata, mimeTypes, nonEmpty, parseMediaName, validName, vaultPath,
+  atomicWrite, checkedDir, digest, extension, fail, fileInfo, fingerprint, limitedBody,
+  LYRICS_LIMIT, metadata, mimeTypes, nonEmpty, parseMediaName, validName, vaultPath,
 } from './media-utils.mjs';
 
-const LYRICS_LIMIT = 256 * 1024;
 const hlsMime = 'application/vnd.apple.mpegurl';
 
 function defaults() {
@@ -83,8 +83,14 @@ function createCatalog(mediaDir, dataFile) {
     }
   }
 
+  function exclusive(operation) {
+    const task = Promise.allSettled([pending, ...readers]).then(operation);
+    pending = task.catch(() => {});
+    return task;
+  }
+
   function update(change) {
-    const task = Promise.allSettled([pending, ...readers]).then(async () => {
+    return exclusive(async () => {
       const draft = structuredClone(await read());
       const { result, rollback, cleanup } = await change(draft);
       try {
@@ -96,11 +102,9 @@ function createCatalog(mediaDir, dataFile) {
       await cleanup?.();
       return result;
     });
-    pending = task.catch(() => {});
-    return task;
   }
 
-  return { read, inspect, update };
+  return { read, inspect, exclusive, update };
 }
 
 export function newRemote(data) {
@@ -116,10 +120,15 @@ export function newRemote(data) {
   if (!/^https?:\/\//i.test(url) || !['http:', 'https:'].includes(parsed.protocol)) {
     fail(400, '仅支持 HTTP 或 HTTPS 地址');
   }
-  const format = /\.m3u8/i.test(url) ? 'hls' : extension(parsed.pathname) || 'stream';
-  const kind = mimeTypes.get(format)?.startsWith('audio/') ? 'audio' : 'video';
+  if (data.kind !== undefined && !['audio', 'video'].includes(data.kind)) fail(400, '无效的媒体类型');
+  const explicit = nonEmpty(data.format).toLowerCase();
+  if (data.format !== undefined && !/^[a-z0-9][a-z0-9.+_-]{0,31}$/.test(explicit)) fail(400, '无效的媒体格式');
+  const inferred = /\.m3u8/i.test(url) ? 'hls' : extension(parsed.pathname) || 'stream';
+  const format = explicit === 'm3u8' ? 'hls' : explicit || inferred;
+  const kind = data.kind ?? (mimeTypes.get(format)?.startsWith('audio/') ? 'audio' : 'video');
+  const duration = Number.isFinite(data.duration) && data.duration > 0 ? data.duration : 0;
   return {
-    id: 'remote:' + randomUUID(), kind, format, streamUrl: url, subtitle: '', poster: '',
+    id: 'remote:' + randomUUID(), kind, format, duration, streamUrl: url, subtitle: '', poster: '',
     category: format === 'hls' ? 'HLS 影院' : '网络流', live: false, ...fields,
     createdAt: new Date().toISOString(),
   };
@@ -177,7 +186,7 @@ async function purgeOutputs(cacheDir, hash) {
 }
 
 export function createLibrary({
-  mediaDir, dataFile, cacheDir, apiPrefix, audioPrefix, hlsPrefix, thumbPrefix,
+  discover, mediaDir, dataFile, cacheDir, apiPrefix, audioPrefix, hlsPrefix, thumbPrefix,
   ffmpegPath, ffprobePath,
 }) {
   const catalog = createCatalog(mediaDir, dataFile);
@@ -206,37 +215,72 @@ export function createLibrary({
     return await regularFile(sibling) ? sibling : null;
   }
 
-  async function lyrics(req, res, id) {
-    const chunks = [];
-    if (req.method === 'POST') {
-      for await (const chunk of limitedBody(req, LYRICS_LIMIT)) chunks.push(chunk);
+  async function resolveItem(data, id) {
+    if (id.startsWith('vault:')) {
+      const filename = id.slice('vault:'.length);
+      const info = await fileInfo(vaultPath(mediaDir, filename));
+      const meta = data.vaultMeta[filename];
+      const item = await describe(filename, info, meta);
+      return { item, hash: fingerprint(filename, info).hash };
     }
+    const entry = data.remoteItems.find(item => item.id === id);
+    if (!entry) fail(404, '媒体不存在');
+    return { item: await remoteItem(entry) };
+  }
+
+  function snapshot(id) {
+    return catalog.inspect(async () => resolveItem(await catalog.read(), id));
+  }
+
+  function sameTrack(before, after) {
+    return before.hash === after.hash && ['title', 'artist', 'album'].every(key =>
+      before.item[key] === after.item[key]);
+  }
+
+  async function writeLyrics(id, text) {
+    await mkdir(path.join(cacheDir, 'lyrics'), { recursive: true });
+    const dir = await checkedDir(cacheDir, 'lyrics');
+    await atomicWrite(path.join(dir, hashOf(id) + '.lrc'), text);
+  }
+
+  async function saveLyrics(id, req) {
+    const chunks = [];
+    for await (const chunk of limitedBody(req, LYRICS_LIMIT)) chunks.push(chunk);
+    await catalog.exclusive(async () => {
+      await resolveItem(await catalog.read(), id);
+      await writeLyrics(id, Buffer.concat(chunks));
+    });
+  }
+
+  async function ensureLyrics(state) {
+    const { item } = state;
+    if (item.hasLyrics || item.kind !== 'audio') return item;
+    // Keep network waits outside the catalog lock. A manual upload, sibling
+    // file or changed song must take precedence when a slow lookup returns.
+    const { title, artist, album, duration } = item;
+    const result = await discover.lookupLyrics({ title, artist, album, duration });
+    if (!result) return item;
+    return catalog.exclusive(async () => {
+      const current = await resolveItem(await catalog.read(), item.id);
+      if (current.item.hasLyrics || !sameTrack(state, current)) return current.item;
+      await writeLyrics(item.id, result.text);
+      return { ...current.item, hasLyrics: true };
+    });
+  }
+
+  async function getLyrics(id) {
+    const item = await ensureLyrics(await snapshot(id));
     return catalog.inspect(async () => {
-      let filename;
-      if (id.startsWith('vault:')) {
-        filename = id.slice('vault:'.length);
-        await fileInfo(vaultPath(mediaDir, filename));
-      } else if (!(await catalog.read()).remoteItems.some(entry => entry.id === id)) {
-        fail(404, '媒体不存在');
-      }
-      if (req.method === 'POST') {
-        await mkdir(path.join(cacheDir, 'lyrics'), { recursive: true });
-        const dir = await checkedDir(cacheDir, 'lyrics');
-        await atomicWrite(path.join(dir, hashOf(id) + '.lrc'), Buffer.concat(chunks));
-        return json(res, 200, { ok: true });
-      }
-      const file = await lyricsFile(id, filename);
-      if (!file) fail(404, '歌词不存在');
+      const file = await lyricsFile(id, item.source === 'vault' ? item.filename : undefined);
+      if (!file) return null;
       if ((await fileInfo(file)).size > LYRICS_LIMIT) fail(413, '歌词文件过大');
-      const data = await readFile(file);
-      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
-      res.end(data);
+      return readFile(file);
     });
   }
 
   function present(item, probe, hasLyrics) {
     const { id, kind, mimeType, streamUrl } = item;
-    const { hash, duration = 0, width = 0, height = 0, bitrateKbps = 0, sampleRate = 0, codec = '' } = probe;
+    const { hash, duration = item.duration ?? 0, width = 0, height = 0, bitrateKbps = 0, sampleRate = 0, codec = '' } = probe;
     const variants = [];
     if (probe.hasAudio) {
       for (const rate of [96, 192]) {
@@ -297,7 +341,8 @@ export function createLibrary({
   }
 
   async function remoteItem(entry, lyricsIndex) {
-    const mimeType = entry.format === 'hls' ? hlsMime : mimeTypes.get(entry.format) ?? 'application/octet-stream';
+    const mimeType = entry.format === 'hls' ? hlsMime : mimeTypes.get(entry.format) ??
+      (entry.kind === 'audio' ? 'audio/mpeg' : 'application/octet-stream');
     const hasLyrics = lyricsIndex ? lyricsIndex(entry.id) : Boolean(await lyricsFile(entry.id));
     return present({ ...entry, source: 'remote', mimeType }, {}, hasLyrics);
   }
@@ -368,8 +413,14 @@ export function createLibrary({
     if (file) await unlink(file);
   }
 
-  function change(id, edits) {
+  function change(id, edits, expected) {
     return catalog.update(async draft => {
+      if (expected) {
+        const current = await resolveItem(draft, id);
+        if (!sameTrack(expected, current) || (edits.poster && expected.item.poster !== current.item.poster)) {
+          fail(409, '媒体信息已更改，请重新匹配');
+        }
+      }
       if (id.startsWith('vault:')) {
         const filename = id.slice('vault:'.length);
         const file = vaultPath(mediaDir, filename);
@@ -405,5 +456,68 @@ export function createLibrary({
     });
   }
 
-  return { catalog, transcoder, describe, scan, change, lyrics, addRemote, mount, isMounted };
+  async function enrichTrack(id, { candidate, auto = true, overwritePoster = false }, onlyMissing = false) {
+    if (typeof auto !== 'boolean' || typeof overwritePoster !== 'boolean' ||
+        (candidate != null && (typeof candidate !== 'object' || Array.isArray(candidate)))) {
+      fail(400, '无效的匹配参数');
+    }
+    const state = await snapshot(id);
+    const original = state.item;
+    if (!candidate && auto) {
+      const [best] = await discover.lookupMetadata(original);
+      if (canAutoApply(best)) candidate = best;
+    }
+
+    // Never copy provider-specific fields, arbitrary keys or blanks into the catalog.
+    const fields = {};
+    for (const key of ['title', 'artist', 'album', 'poster']) {
+      if (candidate && Object.hasOwn(candidate, key)) fields[key] = candidate[key];
+    }
+    const edits = metadata(fields, { omitBlank: true });
+    const matched = Object.keys(edits).length > 0;
+    for (const key of Object.keys(edits)) {
+      const preserve = key === 'poster' ? !overwritePoster : onlyMissing;
+      if (edits[key] === original[key] || (preserve && original[key])) delete edits[key];
+    }
+    const changed = Object.keys(edits).length > 0;
+    if (changed) {
+      const { item } = await change(id, edits, state);
+      state.item = item;
+    }
+    const item = await ensureLyrics(state);
+    return {
+      result: { item, matched, lyricsFound: item.hasLyrics },
+      updated: changed || (!original.hasLyrics && item.hasLyrics),
+    };
+  }
+
+  async function enrich(id, body) {
+    return (await enrichTrack(id, body)).result;
+  }
+
+  async function enrichMany({ ids, onlyMissing = ids === undefined }) {
+    if (typeof onlyMissing !== 'boolean' || (ids !== undefined &&
+        (!Array.isArray(ids) || ids.some(id => !nonEmpty(id))))) fail(400, '无效的批量匹配参数');
+    const selected = ids && new Set(ids);
+    const { items } = await scan();
+    const targets = items.filter(item => item.kind === 'audio' &&
+      (selected ? selected.has(item.id) : item.source === 'vault') &&
+      (!onlyMissing || !item.artist || !item.album));
+    const updatedIds = [];
+    for (const { id } of targets.slice(0, 30)) {
+      try {
+        const { updated } = await enrichTrack(id, {}, onlyMissing);
+        if (updated) updatedIds.push(id);
+      } catch (error) {
+        // A concurrent removal or manual edit skips just that track.
+        if (error.status !== 404 && error.status !== 409) throw error;
+      }
+    }
+    return { updatedCount: updatedIds.length, updatedIds, skippedCount: targets.length - updatedIds.length };
+  }
+
+  return {
+    catalog, transcoder, describe, scan, change, getLyrics, saveLyrics, enrich, enrichMany,
+    addRemote, mount, isMounted,
+  };
 }

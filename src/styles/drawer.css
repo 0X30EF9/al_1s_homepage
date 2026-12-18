@@ -114,7 +114,7 @@ body:has(.media-drawer[open]) { overflow: hidden; }
 .media-drawer [type=url] { font-family: var(--mono); }
 .md-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .md-fields > :only-child { grid-column: 1 / -1; }
-.md-unlock { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+.md-unlock, .md-manage-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
 .media-drawer .md-notice, .md-activity {
   flex: none;
   padding: 12px var(--pad);
@@ -185,6 +185,18 @@ body:has(.media-drawer[open]) { overflow: hidden; }
 .md-item { min-width: 0; }
 .md-item > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-item span { margin-top: 2px; }
+.md-track button[aria-expanded=true] { color: var(--accent); }
+.media-drawer .md-matches {
+  margin-top: 10px;
+  padding: 5px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.media-drawer p.md-matches { padding: 14px; text-align: center; }
+.md-matches button { width: 100%; text-align: left; padding: 7px 9px; gap: 12px; }
+.md-matches .art { width: 36px; }
+.md-matches strong { color: var(--ink); font-size: 13px; }
+.md-matches small { font: 11px var(--mono); }
 .md-list .md-delete { padding-top: 10px; }
 .md-split .md-pick-lrc {
   position: relative; display: inline-flex; gap: 6px; align-items: center;

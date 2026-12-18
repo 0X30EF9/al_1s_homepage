@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzip } from 'node:zlib';
 import { createConnectors } from './connectors.mjs';
+import { createDiscover } from './discover.mjs';
 import { createLibrary, newRemote } from './media-library.mjs';
 import { createUploads } from './uploads.mjs';
 import {
@@ -18,6 +19,12 @@ const cors = {
   'Access-Control-Allow-Headers': 'Content-Type,X-Admin-Key,X-File-Name,X-Media-Title,X-Media-Subtitle,X-Media-Category,X-Media-Artist,X-Media-Album,Range,If-Range,If-None-Match',
   'Access-Control-Expose-Headers': 'Content-Range,Accept-Ranges,ETag',
 };
+
+function sendLyrics(res, text) {
+  if (text == null) fail(404, '歌词不存在');
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
+  res.end(text);
+}
 
 function sendLibrary(req, res, listing) {
   const body = Buffer.from(JSON.stringify({ ok: true, ...listing }));
@@ -152,8 +159,9 @@ export function createMediaServer(options = {}) {
   const adminDigest = digest(ADMIN_KEY);
   const routes = { hls: prefix(HLS_PREFIX), audio: prefix(AUDIO_PREFIX), thumbs: prefix(THUMB_PREFIX) };
 
+  const discover = createDiscover(options);
   const library = createLibrary({
-    mediaDir, cacheDir, apiPrefix, dataFile: path.resolve(DATA_FILE),
+    discover, mediaDir, cacheDir, apiPrefix, dataFile: path.resolve(DATA_FILE),
     hlsPrefix: routes.hls, audioPrefix: routes.audio, thumbPrefix: routes.thumbs,
     ffmpegPath: FFMPEG_PATH, ffprobePath: FFPROBE_PATH,
   });
@@ -174,6 +182,15 @@ export function createMediaServer(options = {}) {
     }
     // Inspect the original path before any URL parser can collapse dot segments.
     const route = req.url.split('?', 1)[0];
+    if (method === 'GET' && ['/api/discover/tracks', '/api/discover/radio', '/api/lyrics/search'].includes(route)) {
+      const query = Object.fromEntries(new URLSearchParams(req.url.slice(route.length)));
+      if (route === '/api/lyrics/search') {
+        const result = await discover.lookupLyrics(query);
+        return sendLyrics(res, result?.text);
+      }
+      const search = route === '/api/discover/tracks' ? discover.searchAudius : discover.searchRadio;
+      return json(res, 200, { ok: true, ...await search(query) });
+    }
     if (method === 'GET' && ['/api/health', '/api/library', '/api/system/status'].includes(route)) {
       const listing = await library.scan();
       const { vaultCount, remoteCount, total, totalVaultBytes } = listing.stats;
@@ -211,10 +228,16 @@ export function createMediaServer(options = {}) {
     }
     if (route.startsWith('/api/lyrics/') && (method === 'GET' || method === 'POST')) {
       if (method === 'POST' && !admin) fail(401, '管理员口令错误或未提供');
-      return library.lyrics(req, res, decode(route.slice('/api/lyrics/'.length)));
+      const id = decode(route.slice('/api/lyrics/'.length));
+      if (method === 'GET') return sendLyrics(res, await library.getLyrics(id));
+      await library.saveLyrics(id, req);
+      return json(res, 200, { ok: true });
     }
 
-    const isPost = method === 'POST' && ['/api/auth/verify', '/api/streams'].includes(route);
+    const enrich = method === 'POST' && /^\/api\/items\/([^/]+)\/enrich$/.exec(route);
+    const isPost = method === 'POST' && (enrich || [
+      '/api/auth/verify', '/api/streams', '/api/metadata/lookup', '/api/library/enrich',
+    ].includes(route));
     const isUpload = (method === 'POST' || method === 'PUT') &&
       (route === '/api/upload' || route.startsWith('/api/upload/'));
     const isEdit = (method === 'PATCH' || method === 'DELETE') && route.startsWith('/api/items/');
@@ -222,6 +245,15 @@ export function createMediaServer(options = {}) {
     if (!admin) fail(401, '管理员口令错误或未提供');
     if (route === '/api/auth/verify') return json(res, 200, { ok: true });
     if (isUpload) return uploads.handle(req, res, route);
+    if (route === '/api/metadata/lookup') {
+      const candidates = await discover.lookupMetadata(await readJson(req));
+      return json(res, 200, { ok: true, candidates });
+    }
+    if (enrich || route === '/api/library/enrich') {
+      const body = await readJson(req);
+      const result = enrich ? await library.enrich(decode(enrich[1]), body) : await library.enrichMany(body);
+      return json(res, 200, { ok: true, ...result });
+    }
     if (route === '/api/streams') {
       const item = await library.addRemote(newRemote(await readJson(req)));
       return json(res, 201, { ok: true, item });

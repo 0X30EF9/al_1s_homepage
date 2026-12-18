@@ -34,6 +34,7 @@ export default function Spectrum({ analyser, playing }) {
     }
     function size() {
       cancelAnimationFrame(frame);
+      if (!canvas.clientWidth || !canvas.clientHeight) return;
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(canvas.clientWidth * dpr);
       canvas.height = Math.round(canvas.clientHeight * dpr);

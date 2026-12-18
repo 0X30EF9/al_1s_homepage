@@ -52,7 +52,7 @@ export default function CinemaPlayer({ item, playRequest, playing, onPlaying, th
   const feedbackTimer = useRef();
   const engine = useMediaEngine(videoRef, item, playRequest);
   const [ambilight, setAmbilight] = useState(true);
-  useAmbilight(videoRef, stageRef, ambilight, item);
+  useAmbilight(videoRef, stageRef, ambilight && !disabled, item);
   const [progress, setProgress] = useState(initialProgress);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);

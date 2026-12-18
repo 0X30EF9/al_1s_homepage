@@ -63,33 +63,38 @@ function SyncedLyrics({ text, transportRef, playing, expanded }) {
   </div>;
 }
 
-function Lyrics({ current, admin, onLyrics, ...props }) {
-  const inline = typeof current.lyrics === 'string' ? current.lyrics.trim() : '';
-  const [text, setText] = useState(inline);
-  const [loading, setLoading] = useState(!!current.lyricsUrl && !text);
+function Lyrics({ current, active, cache, admin, onLyrics, ...props }) {
+  const [text, setText] = useState(() => cache.get(current.id));
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const pending = useRef(null);
+
+  // A tab switch can reuse an in-flight request. A track or revision change cancels it.
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+  }, []);
 
   useEffect(() => {
+    if (!active || pending.current || cache.has(current.id)) return;
     const abort = new AbortController();
+    pending.current = abort;
     setFailed(false);
-    if (inline || !current.lyricsUrl) {
-      setText(inline);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
     fetchLyrics(current, abort.signal).then(data => {
-      if (!abort.signal.aborted) setText(typeof data === 'string' ? data.trim() : '');
+      if (abort.signal.aborted) return;
+      const value = typeof data === 'string' ? data.trim() : '';
+      cache.set(current.id, value);
+      setText(value);
     }).catch(() => {
       if (!abort.signal.aborted) setFailed(true);
     }).finally(() => {
-      if (!abort.signal.aborted) setLoading(false);
+      if (pending.current === abort) pending.current = null;
     });
-    return () => abort.abort();
-  }, [current, retry, inline]);
+  }, [active, cache, current, retry]);
 
-  if (text && !failed && !loading) return <SyncedLyrics text={text} {...props}/>;
+  if (!active) return null;
+  if (text) return <SyncedLyrics text={text} {...props}/>;
+  const loading = text === undefined && !failed;
   return <div className="room-blank">
     <Icon name="lyrics" size={26}/>
     <p role="status">{loading ? '加载中…' : failed ? '歌词加载失败' : '暂无歌词'}</p>
@@ -144,9 +149,11 @@ function Queue({ queue, current, playing, onPlay, onShuffle, onClear, onRestore,
   </>;
 }
 
-export default function RoomPanel({ music, current, queue, playing, transportRef, onLyrics, admin, ...props }) {
+export default function RoomPanel({ music, current, queue, playing, transportRef, onLyrics, admin,
+  lyricsRevision = 0, visible = true, ...props }) {
   const [lyrics, setLyrics] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const cache = useMemo(() => new Map(), [lyricsRevision]);
   const showLyrics = music && current && lyrics;
   const tabs = music && current ? ['queue', 'lyrics'] : ['queue'];
   const selected = showLyrics ? 'lyrics' : 'queue';
@@ -179,8 +186,9 @@ export default function RoomPanel({ music, current, queue, playing, transportRef
       </button>
     </div>
     <div id="room-content" role="tabpanel" aria-labelledby={'room-tab-' + selected}>
-      {showLyrics ? <Lyrics key={current.id} {...{ current, playing, expanded, transportRef, onLyrics, admin }}/> :
-        <Queue {...props} {...{ queue, current, playing, expanded }}/>}
+      {music && current && <Lyrics key={lyricsRevision + ':' + current.id} active={visible && showLyrics}
+        {...{ cache, current, playing, expanded, transportRef, onLyrics, admin }}/>}
+      {visible && !showLyrics && <Queue {...props} {...{ queue, current, playing, expanded }}/>}
     </div>
   </aside>;
 }

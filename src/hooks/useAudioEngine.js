@@ -79,7 +79,8 @@ export default function useAudioEngine(audioRef, item, playRequest) {
       // Some browsers reject play() before dispatching the corresponding
       // MediaError. Retry remote URLs only once, without the anonymous fetch.
       if (!plain && !demo && !hls && [2, 4].includes(code) &&
-          (item.source === 'stream' || new URL(url, window.location.href).origin !== window.location.origin)) {
+          (item.source === 'stream' || item.source === 'discover' ||
+            new URL(url, window.location.href).origin !== window.location.origin)) {
         failed = true;
         setNativeUrl(url);
         return;
