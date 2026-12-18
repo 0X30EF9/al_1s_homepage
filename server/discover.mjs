@@ -501,6 +501,7 @@ export function createDiscover(options = {}) {
     if (!terms) return [deezerTracks('', 14), audiusTracks('', '', 14)];
     const requests = [deezerTracks(terms.deezer, 16), itunesTracks(terms.itunes)];
     if (terms.audius) requests.push(audiusTracks('', terms.audius, 14));
+    else requests.push(audiusTracks(terms.itunes || genre, '', 14));
     return requests;
   }
 
