@@ -1,0 +1,24 @@
+[Unit]
+Description=AL-1S Cinema media server
+After=network.target
+
+[Service]
+Type=simple
+# Before starting, create /var/www/media-vault and /var/www/media-cache
+# and chown -R www-data:www-data /var/www/media-vault /var/www/media-cache
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/myhomepage
+EnvironmentFile=-/etc/al1s-media.env
+ExecStart=/usr/bin/node /var/www/myhomepage/server/media-server.mjs
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/www/media-vault /var/www/media-cache
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

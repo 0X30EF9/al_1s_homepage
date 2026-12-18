@@ -1,0 +1,120 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { lstat, rename, unlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+export const mimeTypes = new Map(Object.entries({
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+  mkv: 'video/x-matroska', mp3: 'audio/mpeg', flac: 'audio/flac', wav: 'audio/wav',
+  ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac',
+}));
+
+export function fail(status, message) {
+  throw Object.assign(new Error(message), { status });
+}
+
+export function json(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+export function decode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    fail(400, '无效的 URI 编码');
+  }
+}
+
+export function digest(key) {
+  return createHash('sha256').update(key).digest();
+}
+
+export async function* limitedBody(req, limit) {
+  if (Number(req.headers['content-length']) > limit) fail(413, '请求内容过大');
+  let bytes = 0;
+  // Preserve the socket on early exit so the client can receive the 413 response.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > limit) fail(413, '请求内容过大');
+    yield chunk;
+  }
+  if (!req.complete) fail(400, '请求未完成');
+}
+
+export async function readJson(req) {
+  const chunks = [];
+  for await (const chunk of limitedBody(req, 64 * 1024)) chunks.push(chunk);
+  let data;
+  try {
+    data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    fail(400, '无效的 JSON');
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) fail(400, '需要 JSON 对象');
+  return data;
+}
+
+export function metadata(data) {
+  const fields = {};
+  for (const key of ['title', 'artist', 'album', 'subtitle', 'category', 'poster']) {
+    if (!Object.hasOwn(data, key)) continue;
+    if (typeof data[key] !== 'string') fail(400, '无效的媒体信息');
+    fields[key] = data[key].trim();
+  }
+  if (Object.hasOwn(data, 'live')) {
+    if (typeof data.live !== 'boolean') fail(400, 'live 必须为布尔值');
+    fields.live = data.live;
+  }
+  return fields;
+}
+
+export function extension(name) {
+  return path.extname(name).slice(1).toLowerCase();
+}
+
+export function validName(name) {
+  return !name.startsWith('.') && !name.includes('..') && !/[/\\:\0]/.test(name)
+    && mimeTypes.has(extension(name));
+}
+
+export function vaultPath(mediaDir, name) {
+  if (!validName(name)) fail(400, '无效的媒体文件名或格式');
+  const file = path.resolve(mediaDir, name);
+  if (path.dirname(file) !== mediaDir) fail(403, '禁止访问该路径');
+  return file;
+}
+
+export async function fileInfo(file) {
+  try {
+    const info = await lstat(file);
+    if (info.isSymbolicLink()) fail(403, '禁止访问符号链接');
+    if (!info.isFile()) fail(404, '媒体不存在');
+    return info;
+  } catch (error) {
+    if (error.code === 'ENOENT') fail(404, '媒体不存在');
+    if (error.code === 'ENAMETOOLONG') fail(400, '文件名过长');
+    throw error;
+  }
+}
+
+export async function atomicWrite(file, data) {
+  const temporary = file + '.' + randomUUID() + '.tmp';
+  try {
+    await writeFile(temporary, data, { flag: 'wx', mode: 0o600 });
+    await rename(temporary, file);
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
+}
+
+// Only use this with server-generated or strictly allowlisted path components.
+export async function checkedDir(parent, name) {
+  const dir = path.join(parent, name);
+  const stat = await lstat(dir).catch(error => {
+    if (error.code === 'ENOENT') fail(404, '目录不存在');
+    throw error;
+  });
+  if (!stat.isDirectory() || stat.isSymbolicLink()) fail(403, '无效的媒体目录');
+  return dir;
+}

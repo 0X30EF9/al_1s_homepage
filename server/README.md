@@ -1,0 +1,109 @@
+# AL-1S Cinema backend
+
+The service listens on `127.0.0.1:8090`. It uses Node 20 built-ins and the system
+`ffmpeg` and `ffprobe` binaries. No npm installation is needed. Run one instance
+per catalog so concurrent mutations share the same write queue.
+
+## Ubuntu deployment
+
+Install the files in `/var/www/myhomepage/server`. The systemd unit runs as
+`www-data`. Create the two data directories before starting the service.
+
+```sh
+sudo mkdir -p /var/www/media-vault /var/www/media-cache
+sudo chown -R www-data:www-data /var/www/media-vault /var/www/media-cache
+sudo chmod 0750 /var/www/media-vault /var/www/media-cache
+sudo install -m 0644 /var/www/myhomepage/server/al1s-media.service /etc/systemd/system/al1s-media.service
+```
+
+Create `/etc/al1s-media.env` with mode `0600` and root ownership. Set
+`MEDIA_ADMIN_KEY` to a long random secret **before exposing the API**. Admins
+can download URLs and connect to private NAS addresses. Connector credentials
+are stored in plaintext in the vault's `.connectors.json` with mode `0600`.
+Keep this file, the catalog, cache root and upload sessions outside the web root.
+
+```ini
+MEDIA_ADMIN_KEY=REPLACE_WITH_A_RANDOM_SECRET
+USE_X_ACCEL=1
+MAX_UPLOAD_MB=1024
+```
+
+If you change storage locations, update the unit's `ReadWritePaths` and
+the Nginx aliases as well. With the default locations use the following
+locations inside the HTTPS server block. Keep the trailing slashes on the
+API mapping. [Nginx handles the internal redirect](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ignore_headers)
+and serves ranges from the vault. Leave the internal location inaccessible
+to direct browser requests.
+
+```nginx
+sendfile on;
+
+location ^~ /media-api/ {
+    proxy_pass http://127.0.0.1:8090/api/;
+    proxy_http_version 1.1;
+    proxy_request_buffering off;
+    proxy_buffering off;
+    client_max_body_size 1024m;
+}
+location ^~ /media-vault-internal/ {
+    internal;
+    alias /var/www/media-vault/;
+    disable_symlinks on;
+}
+location ^~ /media-audio/ {
+    alias /var/www/media-cache/audio/;
+    disable_symlinks on;
+    types { audio/mp4 m4a; }
+    expires 1d;
+}
+location ^~ /media-hls/ {
+    alias /var/www/media-cache/hls/;
+    disable_symlinks on;
+    types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; }
+    expires 1d;
+}
+location ^~ /media-thumbs/ {
+    alias /var/www/media-cache/thumbs/;
+    disable_symlinks on;
+    types { image/webp webp; }
+    expires 1d;
+}
+```
+
+Run `sudo nginx -t` before reloading Nginx. After installing the unit, run
+`sudo systemctl daemon-reload` and `sudo systemctl enable --now al1s-media`.
+Check `/media-api/system/status` and test a range through Nginx. With
+`USE_X_ACCEL=1`, a direct request to the Node original stream endpoint returns
+an empty 200 with a redirect header. For local Node-only development set
+`USE_X_ACCEL=0` and `API_PREFIX=/api`. Node then serves originals, the three
+cache URL prefixes, and the equivalent `/api/cache/{audio,hls,thumbs}/...` routes.
+
+## Playback and imports
+
+* Use `variants[0].url` to start audio at 96 kbps when available. The next
+  AAC choice is 192 kbps. `streamUrl` stays the original. For video use
+  `hlsUrl` when populated. Poll the library with its ETag while items are
+  queued or processing. Each scan also discovers new vault files.
+* The queue prioritizes audio between jobs, processes one file at a time and
+  reserves 512 MiB of free cache space. Ready and failed probes are keyed by
+  file size and modification time. After correcting a transcode failure or
+  removing cached renditions, update the original's mtime to request a rebuild.
+* Use `X-Admin-Key` for all writes and private connector operations. Initialize
+  chunk uploads with the file size and number of parts. Keep the returned
+  upload ID and retry the same zero-based index with the same bytes as needed.
+  Each PUT accepts up to 1 MiB. Completion requires all parts and the exact
+  declared size. Incomplete sessions stay on disk for resume across restarts.
+  Allow space for both the chunks and the assembled file during completion.
+* Lyrics POST bodies are raw UTF-8 LRC text up to 256 KiB. Uploaded lyrics
+  take precedence over a sibling `.lrc`. Both vault and remote IDs work.
+* WebDAV and Alist proxy only paths mounted in the library. Remove a mounted
+  item to revoke its proxy URL. S3-compatible mounts use public object URLs.
+  Private S3 signing and custom webhook browsing are reserved for future work.
+
+## Verification
+
+Run `node --test server/media-server.test.mjs` from the project root.
+The default suite uses temporary vaults and a loopback WebDAV server.
+On an encoder host, `AL1S_TEST_FFMPEG=1 node --test server/media-server.test.mjs`
+also generates a tagged FLAC with a cover and two short videos, checks the
+published outputs and restarts the server to verify reuse of the catalog.

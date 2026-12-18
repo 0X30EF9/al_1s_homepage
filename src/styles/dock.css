@@ -1,0 +1,88 @@
+.mini-dock {
+  --inset: max(14px, env(safe-area-inset-bottom));
+  height: calc(84px + var(--inset));
+}
+.mini-dock .mini-inner {
+  position: fixed;
+  inset: auto 0 var(--inset);
+  z-index: 20;
+  width: min(710px, 94%);
+  margin: auto;
+  padding: 11px 13px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 40px minmax(210px, 1.2fr) 40px;
+  align-items: center;
+  gap: 8px;
+  background: #18181b;
+  border: 1px solid #f4f1ea24;
+  border-radius: 13px;
+  color: var(--ink);
+  box-shadow: 0 10px 40px #000b;
+}
+.mini-dock button {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  min-width: 0;
+  border-radius: 50%;
+  transition: color .18s, background-color .18s;
+}
+.mini-dock button:hover { color: var(--accent); }
+.mini-dock .mini-toggle { background: var(--ink); color: var(--bg); }
+.mini-dock .mini-toggle:hover { background: var(--accent); color: var(--ink); }
+.mini-dock .mini-track {
+  display: flex;
+  gap: 11px;
+  text-align: left;
+  border-radius: 4px;
+  padding-right: 6px;
+}
+.mini-dock .art {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+}
+.mini-dock .mini-track > span:last-child { min-width: 0; }
+.mini-dock .mini-track > span:last-child > :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-dock .mini-track strong { font-size: 14px; font-weight: 500; }
+.mini-dock .mini-track > span:last-child > small { color: #afa99f; font-size: 12px; }
+.mini-dock .mini-time {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  font: 11px var(--mono);
+  color: #c7c1b7;
+}
+.mini-dock input {
+  appearance: none;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  cursor: pointer;
+  background: linear-gradient(to right, var(--accent) var(--position), #ffffff35 var(--position)) center / 100% 3px no-repeat;
+}
+.mini-dock input::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.mini-dock input::-moz-range-thumb { border: 0; width: 9px; height: 9px; background: var(--accent); }
+@media (max-width: 610px) {
+  .mini-dock { height: calc(100px + var(--inset)); }
+  .mini-dock .mini-inner {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 40px);
+    padding: 10px 10px 2px;
+    gap: 2px 4px;
+  }
+  .mini-dock .mini-time { grid-area: 2 / 1 / 3 / -1; font-size: 10px; }
+}
