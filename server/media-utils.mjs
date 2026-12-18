@@ -97,8 +97,13 @@ function folderName(value) {
 export function parseMediaName(filename, fullPath) {
   // win32.parse accepts both WebDAV slashes and Windows separators on any host.
   const stem = path.win32.parse(nonEmpty(filename)).name.trim();
-  const name = stem.replace(trackPrefix, '') || stem;
   const folders = (nonEmpty(fullPath) || nonEmpty(filename)).split(/[\\/]+/).filter(Boolean);
+  return parseMediaTitle(stem, folders);
+}
+
+// A title from a tag or search box can contain literal slashes and dots.
+export function parseMediaTitle(stem, folders = []) {
+  const name = stem.replace(trackPrefix, '') || stem;
   const suffix = albumSuffix.exec(name);
   const before = suffix && name.slice(0, suffix.index).trimEnd();
   const base = before && !/\s[-–—]$/.test(before) ? before : name;

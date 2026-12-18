@@ -1,8 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { extension, LYRICS_LIMIT, mimeTypes, nonEmpty, parseMediaName } from './media-utils.mjs';
+import { canonicalCjk, toSimplified, toTraditional } from './cjk-variants.mjs';
+import { extension, LYRICS_LIMIT, mimeTypes, nonEmpty, parseMediaName, parseMediaTitle } from './media-utils.mjs';
 
 const defaults = {
   audiusBase: 'https://api.audius.co/v1',
+  deezerBase: 'https://api.deezer.com',
   radioBases: ['https://de1.api.radio-browser.info', 'https://fr1.api.radio-browser.info', 'https://at1.api.radio-browser.info'],
   lrclibBase: 'https://lrclib.net/api',
   itunesBase: 'https://itunes.apple.com',
@@ -104,9 +106,47 @@ function audiusItem(track, base) {
     artist: text(track.user?.name) || text(track.user?.handle), album: text(track.genre),
     subtitle: '', category: '音乐', streamUrl,
     poster: httpsOnly(track.artwork?.['480x480'] || track.artwork?.['150x150']),
-    duration: number(track.duration), live: false, hasLyrics: false, lyricsUrl: '',
+    duration: number(track.duration), live: false, preview: false, hasLyrics: false, lyricsUrl: '',
     variants: [{ id: 'original', label: '标准', url: streamUrl, mimeType: 'audio/mpeg', bitrateKbps: 320 }],
   };
+}
+
+function previewItem(fields, bitrateKbps) {
+  return {
+    ...fields, source: 'discover', kind: 'audio', subtitle: '', duration: 30,
+    live: false, preview: true, hasLyrics: false, lyricsUrl: '',
+    variants: [{
+      id: 'original', label: '试听', url: fields.streamUrl, mimeType: fields.mimeType, bitrateKbps,
+    }],
+  };
+}
+
+function deezerItem(track) {
+  const id = identifier(track?.id);
+  const streamUrl = httpsOnly(track?.preview);
+  if (!id || !streamUrl) return null;
+  return previewItem({
+    id: 'deezer:' + id, provider: 'deezer', format: 'mp3', mimeType: 'audio/mpeg',
+    title: text(track.title), artist: text(track.artist?.name), album: text(track.album?.title),
+    category: '流行', streamUrl,
+    poster: httpsOnly(track.album?.cover_big) || httpsOnly(track.album?.cover_medium),
+  }, 128);
+}
+
+function itunesArtwork(url) {
+  return httpsOnly(nonEmpty(url).replace(/^http:\/\//i, 'https://')
+    .replace(/100x100bb\.\w+(?=[?#]|$)/i, '600x600bb.jpg'));
+}
+
+function itunesTrackItem(track) {
+  const id = identifier(track?.trackId);
+  const streamUrl = httpsOnly(track?.previewUrl);
+  if (!id || !streamUrl) return null;
+  return previewItem({
+    id: 'itunes:' + id, provider: 'itunes', format: 'm4a', mimeType: 'audio/mp4',
+    title: text(track.trackName), artist: text(track.artistName), album: text(track.collectionName),
+    category: text(track.primaryGenreName) || '流行', streamUrl, poster: itunesArtwork(track.artworkUrl100),
+  }, 256);
 }
 
 function radioItem(station) {
@@ -140,8 +180,8 @@ function collect(rows, map, limit) {
 function songQuery(input) {
   const file = parseMediaName(text(input.filename));
   const raw = text(input.title) || text(input.q);
-  // A synthetic extension preserves dots in a title such as "Mr. Blue Sky".
-  const parsed = raw ? parseMediaName(mimeTypes.has(extension(raw)) ? raw : raw + '.mp3') : file;
+  const stem = mimeTypes.has(extension(raw)) ? raw.slice(0, raw.lastIndexOf('.')).trim() : raw;
+  const parsed = stem ? parseMediaTitle(stem) : file;
   return {
     title: parsed.title || file.title,
     artist: text(input.artist) || parsed.artist || file.artist,
@@ -150,8 +190,103 @@ function songQuery(input) {
   };
 }
 
+function compact(value) {
+  return value.toLowerCase().replace(/[\p{P}\s]/gu, '');
+}
+
 function normalized(value) {
-  return text(value).normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
+  return compact(canonicalCjk(text(value)));
+}
+
+function originalScript(value) {
+  return compact(text(value).normalize('NFKC'));
+}
+
+function exactScriptMatch(a, b) {
+  return originalScript(a) === originalScript(b);
+}
+
+// Audius trending accepts its own genre names. The pop catalogs use text search.
+const audiusGenres = new Map([
+  'Electronic', 'Rock', 'Metal', 'Alternative', 'Hip-Hop/Rap', 'Experimental', 'Punk', 'Folk',
+  'Pop', 'Ambient', 'Soundtrack', 'World', 'Jazz', 'Acoustic', 'Funk', 'R&B/Soul', 'Devotional',
+  'Classical', 'Reggae', 'Country', 'Blues', 'Kids', 'Latin', 'Lo-Fi', 'Hyperpop', 'Dancehall',
+  'Podcasts', 'Spoken Word', 'Comedy', 'Audiobooks',
+  'Techno', 'Trap', 'House', 'Tech House', 'Deep House', 'Disco', 'Electro', 'Jungle',
+  'Progressive House', 'Hardstyle', 'Glitch Hop', 'Trance', 'Future Bass', 'Future House',
+  'Tropical House', 'Downtempo', 'Drum & Bass', 'Dubstep', 'Jersey Club', 'Vaporwave', 'Moombahton',
+].map(genre => [normalized(genre), genre]));
+const genreAliases = new Map([
+  ['hiphop', 'Hip-Hop/Rap'], ['rap', 'Hip-Hop/Rap'], ['rb', 'R&B/Soul'],
+  ['流行', 'Pop'], ['摇滚', 'Rock'], ['爵士', 'Jazz'], ['古典', 'Classical'], ['电子', 'Electronic'],
+]);
+
+function genreSearch(genre) {
+  const key = normalized(genre);
+  if (!key || key === '热门' || key === 'all') return null;
+  if (['华语', '华语流行', 'mandopop'].includes(key)) {
+    return { deezer: 'Mandopop', itunes: '华语流行' };
+  }
+  const audius = audiusGenres.get(key) || genreAliases.get(key);
+  return { audius, deezer: audius || genre, itunes: audius || genre };
+}
+
+function trackRelevance(item, title, artist, { key, terms, script }) {
+  if (!key) return 0;
+  // A search such as "周杰伦 晴天" can span several fields in either order.
+  if (title && artist && (title + artist === key || artist + title === key)) {
+    const name = originalScript(item.title);
+    const credit = originalScript(item.artist);
+    return 110 + (name + credit === script || credit + name === script ? 4 : 0);
+  }
+  if (title === key) return 100 + (originalScript(item.title) === script ? 4 : 0);
+  if (artist === key) return 94 + (originalScript(item.artist) === script ? 2 : 0);
+  if (title.includes(key)) return 68 + (originalScript(item.title).includes(script) ? 4 : 0);
+  if (artist.includes(key)) return 62 + (originalScript(item.artist).includes(script) ? 2 : 0);
+  if (terms.length > 1 && terms.every(term => title.includes(term) || artist.includes(term))) return 80;
+  const album = normalized(item.album);
+  if (album.includes(key)) return 46;
+  const filename = normalized(item.filename);
+  if (filename.includes(key)) return 34;
+  if (terms.length > 1 && terms.every(term =>
+    [title, artist, album, filename].some(field => field.includes(term)))) return 28;
+  return 0;
+}
+
+function mergeTracks(q, localItems, feeds, limit) {
+  const query = {
+    script: originalScript(q), key: normalized(q), terms: canonicalCjk(q).toLowerCase().split(/[\p{P}\s]+/u).filter(Boolean),
+  };
+  const unique = new Map();
+  function add(item, local) {
+    const title = normalized(item.title);
+    const artist = normalized(item.artist);
+    const relevance = q ? trackRelevance(item, title, artist, query) : 0;
+    if (local && !relevance) return;
+    const key = title ? JSON.stringify([title, artist]) : item.id;
+    // Duplicate selection is independent of the order in which providers respond.
+    const priority = local ? 3 : !item.preview ? 2 : item.poster ? 1 : 0;
+    const score = relevance + (item.preview ? 0 : 12);
+    const other = unique.get(key);
+    if (other && (other.priority > priority || (other.priority === priority && other.score >= score))) return;
+    unique.set(key, { item, local, priority, score });
+  }
+
+  if (q) {
+    for (const item of localItems) {
+      if (item.kind === 'audio') add(item, true);
+    }
+  }
+  // Map replacement preserves chart position when a later feed has the full song.
+  const longest = Math.max(0, ...feeds.map(feed => feed.length));
+  for (let index = 0; index < longest; index++) {
+    for (const feed of feeds) {
+      if (feed[index]) add(feed[index], false);
+    }
+  }
+  const matches = [...unique.values()];
+  if (q) matches.sort((a, b) => b.local - a.local || b.score - a.score);
+  return matches.slice(0, limit).map(({ local, item }) => local ? { ...item, preview: false } : item);
 }
 
 function similarity(a, b) {
@@ -159,8 +294,18 @@ function similarity(a, b) {
   const y = normalized(b);
   if (!x || !y) return 0;
   if (x === y) return 2;
-  if (Math.min(x.length, y.length) >= 2 && (x.includes(y) || y.includes(x))) return 1;
-  return 0;
+  return x.includes(y) || y.includes(x) ? 1 : 0;
+}
+
+function fieldScore(song, candidate) {
+  const title = similarity(song.title, candidate.title);
+  const artist = similarity(song.artist, candidate.artist);
+  const album = similarity(song.album, candidate.album);
+  let score = [0, 32, 50][title] + [0, 12, 24][artist] + [0, 5, 9][album];
+  if (title === 2 && exactScriptMatch(song.title, candidate.title)) score += 4;
+  if (artist === 2 && exactScriptMatch(song.artist, candidate.artist)) score += 2;
+  if (song.artist && candidate.artist && !artist) score -= 24;
+  return { score, titleMatch: title !== 0 };
 }
 
 function lyricText(row) {
@@ -175,12 +320,10 @@ function bestLyrics(rows, song) {
   for (const row of rows) {
     const result = lyricText(row);
     if (!result) continue;
-    const title = row.trackName || row.name || row.title;
-    const match = similarity(song.title, title);
-    if (song.title && title && !match) continue;
-    let score = match * 25 + (result.synced ? 25 : 0);
-    const artist = row.artistName || row.artist;
-    if (song.artist && artist) score += [-20, 12, 25][similarity(song.artist, artist)];
+    const candidate = lrclibCandidate(row);
+    const fields = fieldScore(song, candidate);
+    if (song.title && candidate.title && !fields.titleMatch) continue;
+    let score = fields.score + (result.synced ? 25 : 0);
     if (song.duration && number(row.duration)) score += Math.abs(song.duration - row.duration) <= 12 ? 20 : -20;
     if (score > bestScore) {
       best = result;
@@ -188,6 +331,18 @@ function bestLyrics(rows, song) {
     }
   }
   return best;
+}
+
+async function searchLrclib(base, term) {
+  const rows = await getJson(base + '/search?' + new URLSearchParams({ q: term }), true);
+  if (rows !== null && !Array.isArray(rows)) throw new Error('Invalid lyric search response');
+  return rows ?? [];
+}
+
+function* lyricQueries(term) {
+  yield term;
+  const traditional = toTraditional(term);
+  if (traditional !== term) yield traditional;
 }
 
 async function fetchLyrics(base, song) {
@@ -204,12 +359,12 @@ async function fetchLyrics(base, song) {
       directError = error;
     }
   }
-  const search = new URLSearchParams({ q: [title, artist].filter(Boolean).join(' ') });
-  const rows = await getJson(base + '/search?' + search, true);
-  if (rows !== null && !Array.isArray(rows)) throw new Error('Invalid lyric search response');
-  const match = bestLyrics(rows ?? [], song);
-  if (!match && directError) throw directError;
-  return match;
+  for (const query of lyricQueries([title, artist].filter(Boolean).join(' '))) {
+    const match = bestLyrics(await searchLrclib(base, query), song);
+    if (match) return match;
+  }
+  if (directError) throw directError;
+  return null;
 }
 
 function year(date) {
@@ -219,9 +374,9 @@ function year(date) {
 function lrclibCandidate(row) {
   return {
     source: 'lrclib',
-    title: text(row?.trackName || row?.name),
-    artist: text(row?.artistName),
-    album: text(row?.albumName),
+    title: text(row?.trackName || row?.name || row?.title),
+    artist: text(row?.artistName || row?.artist),
+    album: text(row?.albumName || row?.album),
     durationSec: Math.round(number(row?.duration)),
     poster: '',
     releaseYear: 0,
@@ -229,11 +384,10 @@ function lrclibCandidate(row) {
 }
 
 function itunesCandidate(track) {
-  const art = nonEmpty(track.artworkUrl100).replace(/^http:\/\//i, 'https://')
-    .replace(/100x100bb\.\w+(?=[?#]|$)/i, '600x600bb.jpg');
   return {
     source: 'itunes', title: text(track.trackName), artist: text(track.artistName), album: text(track.collectionName),
-    durationSec: Math.round(number(track.trackTimeMillis) / 1000), poster: httpsOnly(art), releaseYear: year(track.releaseDate),
+    durationSec: Math.round(number(track.trackTimeMillis) / 1000), poster: itunesArtwork(track.artworkUrl100),
+    releaseYear: year(track.releaseDate),
   };
 }
 
@@ -253,15 +407,12 @@ function musicbrainzCandidate(row, coverArtBase) {
 }
 
 function scoreCandidate(song, candidate) {
-  const title = similarity(song.title, candidate.title);
-  const artist = similarity(song.artist, candidate.artist);
-  let score = [0, 32, 50][title] + [0, 12, 24][artist] + [0, 5, 9][similarity(song.album, candidate.album)];
+  let { score } = fieldScore(song, candidate);
   if (song.duration && candidate.durationSec) {
     const delta = Math.abs(song.duration - candidate.durationSec);
     score += delta <= 5 ? 30 : delta <= 12 ? 8 : -28;
   }
-  if (song.artist && candidate.artist && !artist) score -= 24;
-  return Math.max(0, Math.min(100, score));
+  return score;
 }
 
 // An exact title needs corroboration from the artist or a close duration.
@@ -274,13 +425,32 @@ function rankedCandidates(song, candidates) {
   for (const item of candidates) {
     if (!item.title) continue;
     const key = JSON.stringify([item.title, item.artist, item.album].map(normalized));
-    item.score = scoreCandidate(song, item);
+    const score = scoreCandidate(song, item);
     const other = unique.get(key);
-    if (!other || item.score > other.score || (item.score === other.score && !other.poster && item.poster)) {
-      unique.set(key, item);
+    if (!other || score > other.score || (score === other.score && !other.poster && item.poster)) {
+      unique.set(key, { ...item, score });
     }
   }
-  return [...unique.values()].sort((a, b) => b.score - a.score).slice(0, 8);
+  // Rank before clamping so a script preference still breaks ties above 100.
+  return [...unique.values()].sort((a, b) => b.score - a.score).slice(0, 8)
+    .map(item => ({ ...item, score: Math.max(0, Math.min(100, item.score)) }));
+}
+
+function luceneClause(field, value) {
+  const forms = new Set([value, toTraditional(value), toSimplified(value)]);
+  const terms = [...forms].map(form => {
+    const escaped = form.replace(/[+\-!(){}\[\]^"~*?:\\/&|]/g, '\\$&');
+    return field + ':"' + escaped + '"';
+  });
+  return terms.length === 1 ? terms[0] : '(' + terms.join(' OR ') + ')';
+}
+
+function recordingQuery({ title, artist, album }) {
+  const clauses = [];
+  if (title) clauses.push(luceneClause('recording', title));
+  if (artist) clauses.push(luceneClause('artist', artist));
+  if (!title && album) clauses.push(luceneClause('release', album));
+  return clauses.join(' AND ');
 }
 
 export function createDiscover(options = {}) {
@@ -288,18 +458,59 @@ export function createDiscover(options = {}) {
   const cached = createCache();
   let nextRecordingSearch = 0;
 
-  function searchAudius({ q, genre, limit } = {}) {
-    const query = text(q);
+  // Cache successful provider pages independently. A library edit or a failed
+  // provider must never be hidden behind a cached aggregate response.
+  function trackPage(url, limit, mapper, field = 'data') {
+    return cached('tracks:' + limit + ':' + url, async () => {
+      const data = await getJson(url);
+      return collect(data?.[field], mapper, limit).items;
+    });
+  }
+
+  function audiusTracks(query, genre, limit) {
     const params = new URLSearchParams();
     if (query) params.set('query', query);
     params.set('app_name', 'AL1S_CINEMA');
-    if (!query && text(genre)) params.set('genre', text(genre));
+    if (!query && genre) params.set('genre', genre);
     const url = bases.audiusBase + '/tracks/' + (query ? 'search' : 'trending') + '?' + params;
+    return trackPage(url, limit, track => audiusItem(track, bases.audiusBase));
+  }
+
+  function searchAudius({ q, genre, limit } = {}) {
     const count = Math.min(40, Math.floor(number(limit)) || 20);
-    return cached([url, count].join(':'), async () => {
-      const data = await getJson(url);
-      return collect(data?.data, track => audiusItem(track, bases.audiusBase), count);
-    }).catch(() => ({ items: [], degraded: true }));
+    return audiusTracks(text(q), text(genre), count)
+      .then(items => ({ items })).catch(() => ({ items: [], degraded: true }));
+  }
+
+  function deezerTracks(q, limit) {
+    const route = q ? '/search?' + new URLSearchParams({ q, limit }) : '/chart/0/tracks?limit=' + limit;
+    return trackPage(bases.deezerBase + route, limit, deezerItem);
+  }
+
+  function itunesUrl(term, limit) {
+    return bases.itunesBase + '/search?' + new URLSearchParams({ term, entity: 'song', country: 'cn', limit });
+  }
+
+  function itunesTracks(term) {
+    return trackPage(itunesUrl(term, 16), 16, itunesTrackItem, 'results');
+  }
+
+  function trackRequests(q, genre) {
+    if (q) return [deezerTracks(q, 16), itunesTracks(q), audiusTracks(q, '', 12)];
+    const terms = genreSearch(genre);
+    if (!terms) return [deezerTracks('', 14), audiusTracks('', '', 14)];
+    const requests = [deezerTracks(terms.deezer, 16), itunesTracks(terms.itunes)];
+    if (terms.audius) requests.push(audiusTracks('', terms.audius, 14));
+    return requests;
+  }
+
+  async function searchTracks({ q, genre, limit, localItems = [] } = {}) {
+    const query = text(q);
+    const count = Math.min(40, Math.floor(number(limit)) || 24);
+    const results = await Promise.allSettled(trackRequests(query, text(genre)));
+    const feeds = results.filter(result => result.status === 'fulfilled').map(result => result.value);
+    const items = mergeTracks(query, localItems, feeds, count);
+    return feeds.length ? { items } : { items, degraded: true };
   }
 
   function searchRadio({ q, tag, country, limit } = {}) {
@@ -327,7 +538,7 @@ export function createDiscover(options = {}) {
     return cached('lyrics:' + JSON.stringify(song), () => fetchLyrics(bases.lrclibBase, song)).catch(() => null);
   }
 
-  async function recordings(term) {
+  async function recordings(song) {
     // Respect the public MusicBrainz limit. Bound the wait under concurrent load.
     if (new URL(bases.musicbrainzBase).hostname === 'musicbrainz.org') {
       const now = Date.now();
@@ -336,21 +547,19 @@ export function createDiscover(options = {}) {
       nextRecordingSearch = now + wait + 1000;
       if (wait) await delay(wait);
     }
-    const params = new URLSearchParams({ query: term, fmt: 'json', limit: 6 });
+    const params = new URLSearchParams({ query: recordingQuery(song), fmt: 'json', limit: 6 });
     const data = await getJson(bases.musicbrainzBase + '/recording/?' + params);
     return data.recordings.slice(0, 6).filter(Boolean).map(row => musicbrainzCandidate(row, bases.coverArtBase));
   }
 
   async function itunes(term) {
-    const params = new URLSearchParams({ term, entity: 'song', limit: 8, country: 'cn' });
-    const data = await getJson(bases.itunesBase + '/search?' + params);
+    const data = await getJson(itunesUrl(term, 8));
     return data.results.slice(0, 8).filter(Boolean).map(itunesCandidate);
   }
 
   async function lrclibMeta(term) {
-    const params = new URLSearchParams({ q: term });
-    const rows = await getJson(bases.lrclibBase + '/search?' + params, true);
-    return (Array.isArray(rows) ? rows : []).slice(0, 12).filter(Boolean).map(lrclibCandidate);
+    const rows = await searchLrclib(bases.lrclibBase, term);
+    return rows.slice(0, 12).map(lrclibCandidate).filter(row => row.title);
   }
 
   async function lookupMetadata(input = {}) {
@@ -358,21 +567,24 @@ export function createDiscover(options = {}) {
     const term = [song.title, song.artist, song.album].filter(Boolean).join(' ');
     if (!term) return [];
     return cached('metadata:' + JSON.stringify(song), async () => {
-      const results = await Promise.allSettled([itunes(term), recordings(term)]);
-      let candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-      if (!candidates.length) {
-        try {
-          candidates = await lrclibMeta(term);
-        } catch {
-          if (results.some(result => result.status === 'rejected')) throw new Error('Metadata sources unavailable');
+      const results = await Promise.allSettled([itunes(term), recordings(song)]);
+      const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+      const primary = rankedCandidates(song, candidates);
+      if (primary.some(canAutoApply)) return primary;
+      try {
+        for (const query of lyricQueries(term)) {
+          const extra = await lrclibMeta(query);
+          if (extra.length) return rankedCandidates(song, [...candidates, ...extra]);
         }
+      } catch (error) {
+        if (!primary.length) throw error;
       }
-      if (!candidates.length && results.some(result => result.status === 'rejected')) {
+      if (!primary.length && results.some(result => result.status === 'rejected')) {
         throw new Error('Metadata sources unavailable');
       }
-      return rankedCandidates(song, candidates);
+      return primary;
     }).catch(() => []);
   }
 
-  return { searchAudius, searchRadio, lookupLyrics, lookupMetadata };
+  return { searchTracks, searchAudius, searchRadio, lookupLyrics, lookupMetadata };
 }

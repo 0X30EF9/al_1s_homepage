@@ -114,20 +114,35 @@ All paths below use the Node `/api` prefix. Use `/media-api` through Nginx.
 
 | Public GET | Behavior |
 | --- | --- |
-| `/api/discover/tracks?q=&genre=&limit=20` | Search Audius or request trending tracks when `q` is empty. |
+| `/api/discover/tracks?q=&genre=&limit=24` | Search library audio, Deezer, iTunes CN and Audius. Leave `q` empty to browse by genre or see trending tracks. |
 | `/api/discover/radio?q=&tag=&country=&limit=24` | Search Radio Browser mirrors for HTTPS stations. |
 | `/api/lyrics/search?title=&artist=&album=&duration=` | Return LRCLIB text or 404. Accepts `q` as an alternative to `title`. |
 | `/api/lyrics/:id` | Read cached or sibling lyrics. For audio without local lyrics, request LRCLIB and save successful results under `CACHE_DIR/lyrics`. |
 
-Discovery returns at most 40 items. The browser plays provider URLs directly.
-An outage returns an empty list with `degraded: true`. To save a track with
+Discovery returns at most 40 items. Text searches check the current library
+by title, artist, album and filename. Simplified and Traditional spellings
+match. Library tracks appear first. For duplicate titles by the same artist,
+library copies take precedence over Audius, then previews with cover art.
+Online results are cached separately for each provider. If every provider
+fails, track search still returns library matches with `degraded: true`.
+
+The default feed alternates Deezer chart entries and Audius trending tracks.
+Genre chips search both pop catalogs and use Audius trending where supported.
+`华语` and `Mandopop` use Deezer and iTunes CN. The browser plays provider
+URLs directly. Deezer and iTunes clips have `preview: true`, a 30-second
+duration and a `试听` variant. [Apple's promotional usage terms](https://performance-partners.apple.com/search-api)
+require streaming iTunes previews with attribution and a nearby linked
+store badge. Keep preview audio out of the vault and playback cache.
+
+To save a full remote track with
 `POST /api/streams`, pass its `streamUrl` as `url` and include `title`, `kind`,
 `format`, `live` and any available artist, album, poster and duration fields.
 
 Send JSON and the `X-Admin-Key` header for these POST requests.
 
 * `/api/metadata/lookup` accepts `title`, `artist`, `album`, `duration` in seconds
-  and `filename`. It returns up to eight ranked iTunes and MusicBrainz matches.
+  and `filename`. It returns up to eight ranked matches. If neither iTunes
+  nor MusicBrainz produces a score of at least 70, it also searches LRCLIB.
 * `/api/items/:id/enrich` accepts a selected `candidate` or automatically uses
   the top result at a score of 70 or higher out of 100. Existing covers stay
   in place unless `overwritePoster` is true. Set `auto` to false without a
@@ -138,12 +153,21 @@ Send JSON and the `X-Admin-Key` header for these POST requests.
   processes up to 30 eligible tracks sequentially. `skippedCount` includes
   eligible tracks beyond the cap and tracks with no changes.
 
+MusicBrainz searches both Chinese scripts in one query and requires both
+the title and artist when supplied. LRCLIB retries an unsuccessful lyrics
+search or an empty metadata search once if a Traditional spelling differs.
+Matching treats `飛車` and `飞车` as equivalent and favors the input script
+on ties. The selected provider's spelling and lyrics are preserved.
+Character conversion uses a local [Unihan](https://www.unicode.org/reports/tr38/)
+table with preferred spellings for ambiguous characters. See the
+[Unicode license](UNICODE-LICENSE.txt).
+
 Lookups send song details to the configured services. Media files stay on
 their original hosts. Each server caches up to 200 lookups for five minutes,
 with a one-hour lifetime for confirmed lyrics misses. To override providers,
-set `AUDIUS_BASE`, `RADIO_BASES` (comma-separated), `LRCLIB_BASE`, `ITUNES_BASE`,
+set `AUDIUS_BASE`, `DEEZER_BASE`, `RADIO_BASES` (comma-separated), `LRCLIB_BASE`, `ITUNES_BASE`,
 `MUSICBRAINZ_BASE` or `COVER_ART_BASE`. The corresponding `createMediaServer`
-options are `audiusBase`, `radioBases` (array), `lrclibBase`, `itunesBase`,
+options are `audiusBase`, `deezerBase`, `radioBases` (array), `lrclibBase`, `itunesBase`,
 `musicbrainzBase` and `coverArtBase`.
 
 ## Verification

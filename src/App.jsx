@@ -187,7 +187,7 @@ export default function App() {
     if (discoveryList) {
       setDiscoveryQueue(discoveryList);
       setQueue('audio', null);
-    } else if (item.source !== 'discover') {
+    } else if (!discoveryQueue?.includes(item)) {
       if (!items.some(entry => entry.id === item.id)) setSession(list => [...list, item]);
       if (item.kind === 'audio' && discoveryQueue && !order?.includes(item.id)) {
         setDiscoveryQueue(null);
@@ -252,7 +252,7 @@ export default function App() {
             visible={!discovering}
             onShuffle={() => setQueue(kind, reorder(queue.map(i => i.id)))}
             onClear={() => setQueue(kind, [])} onRestore={() => setQueue(kind, null)}
-            onLyrics={serverItems.includes(current) ? () => setDrawer({initialTab:'manage', lyricsId:current.id}) : null}
+            onLyrics={serverItems.some(entry => entry.id === current?.id) ? () => setDrawer({initialTab:'manage', lyricsId:current.id}) : null}
             admin={!!adminKey}/>}
         </div>
         {!pending && <MediaShelf {...common} {...{ items, refreshing, kind }}

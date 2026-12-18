@@ -6,6 +6,8 @@ import { createServer, request as httpRequest } from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { canonicalCjk, hasScriptDiff, toSimplified, toTraditional } from './cjk-variants.mjs';
+import { canAutoApply } from './discover.mjs';
 import { createMediaServer } from './media-server.mjs';
 import { parseMediaName } from './media-utils.mjs';
 import { extractTags, repairMojibake } from './transcoder.mjs';
@@ -83,6 +85,39 @@ function upload(filename, body, headers) {
 function musicFields({ title, artist, album }) {
   return { title, artist, album };
 }
+
+test('Chinese character conversion covers common music terms and preserves unrelated characters', () => {
+  for (const [simple, traditional] of [
+    ['飞车', '飛車'], ['罗大佑', '羅大佑'], ['周杰伦', '周杰倫'], ['叶惠美', '葉惠美'],
+    ['爱色', '愛色'], ['只要是爱', '只要是愛'], ['新闻报导', '新聞報導'], ['新闻报道', '新聞報道'],
+    ['张学友 · 音乐专辑 🎵 Live', '張學友 · 音樂專輯 🎵 Live'],
+  ]) {
+    assert.equal(toSimplified(traditional), simple);
+    assert.equal(toTraditional(simple), traditional);
+    assert.equal(canonicalCjk(traditional), canonicalCjk(simple));
+    assert.equal(hasScriptDiff(simple, traditional), true);
+  }
+  assert.equal(toSimplified('裡裏'), '里里');
+  assert.equal(hasScriptDiff('飞车', '飞车'), false);
+  assert.equal(hasScriptDiff('飞车', '晴天'), false);
+
+  const ideographs = Array.from({ length: 0xA000 - 0x4E00 }, (_, i) => String.fromCharCode(0x4E00 + i));
+  const converted = [...toSimplified(ideographs.join(''))];
+  assert.equal(converted.length, ideographs.length);
+  assert.ok(converted.filter((char, i) => char !== ideographs[i]).length >= 1200);
+  assert.equal(toSimplified(toTraditional(ideographs.join(''))), converted.join(''));
+});
+
+test('canonical Chinese song names unify Roman, ASCII and full-width volume numbers', () => {
+  assert.equal(canonicalCjk('I Will Survive (LIVE)'), 'I Will Survive (LIVE)');
+  assert.equal(canonicalCjk('母親II (Live)'), '母亲2 (Live)');
+  for (const [index, roman] of [...'ⅠⅡⅢⅣⅤ'].entries()) {
+    const expected = '母亲' + (index + 1);
+    assert.equal(canonicalCjk('母親' + roman), expected);
+    assert.equal(canonicalCjk('母亲' + roman.normalize('NFKC')), expected);
+    assert.equal(canonicalCjk('母親' + '１２３４５'[index]), expected);
+  }
+});
 
 test('music filenames recognize track numbers, artist separators and trailing albums', () => {
   for (const [filename, title, artist, album] of [
@@ -744,11 +779,19 @@ async function musicFixture(t, routes = {}) {
     }
   });
   const app = await fixture(t, {
-    audiusBase: base + '/audius', radioBases: [base + '/bad', base + '/radio'],
+    audiusBase: base + '/audius', deezerBase: base + '/deezer', radioBases: [base + '/bad', base + '/radio'],
     lrclibBase: base + '/lrc', itunesBase: base + '/itunes',
     musicbrainzBase: base + '/mb', coverArtBase: base + '/covers',
   });
   return { ...app, base, calls };
+}
+
+function deezerTrack(id, title, artist) {
+  return { id, title, artist: { name: artist }, preview: 'https://audio.example/' + id + '.mp3' };
+}
+
+function itunesTrack(trackId, trackName, artistName) {
+  return { trackId, trackName, artistName, previewUrl: 'https://audio.example/' + trackId + '.m4a' };
 }
 
 test('Audius trending and search cache results and save direct playback as remote audio', async t => {
@@ -757,19 +800,23 @@ test('Audius trending and search cache results and save direct playback as remot
     artwork: { '480x480': 'https://cdn.example/cover.jpg' },
   };
   const { json, base, calls, restart } = await musicFixture(t, {
+    '/deezer/search': { data: [] },
+    '/itunes/search': { results: [] },
     '/audius/tracks/trending': { data: [{ id: 'blocked', is_streamable: false }, track, { id: 'extra' }] },
     '/audius/tracks/search': { data: [{ id: 'def', user: { handle: 'singer' }, artwork: { '150x150': 'http://cdn.example/cover' } }] },
   });
   const route = '/discover/tracks?genre=House&limit=1';
   const { items } = await json(route);
   assert.deepEqual((await json(route)).items, items);
-  assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].params, { app_name: 'AL1S_CINEMA', genre: 'House' });
+  const trending = calls.filter(c => c.pathname === '/audius/tracks/trending');
+  assert.equal(trending.length, 1);
+  assert.deepEqual(trending[0].params, { app_name: 'AL1S_CINEMA', genre: 'House' });
   assert.equal(items.length, 1);
   const [item] = items;
   assert.equal(item.id, 'audius:abc');
   assert.equal(item.source, 'discover');
   assert.equal(item.provider, 'audius');
+  assert.equal(item.preview, false);
   assert.deepEqual(musicFields(item), { title: 'Daylight', artist: 'June', album: 'House' });
   assert.equal(item.poster, track.artwork['480x480']);
   assert.equal(item.duration, 205);
@@ -778,7 +825,8 @@ test('Audius trending and search cache results and save direct playback as remot
     { id: 'original', label: '标准', url: item.streamUrl, mimeType: 'audio/mpeg', bitrateKbps: 320 },
   ]);
   const [hit] = (await json('/discover/tracks?q=R%26B')).items;
-  assert.deepEqual(calls[1].params, { app_name: 'AL1S_CINEMA', query: 'R&B' });
+  assert.deepEqual(calls.find(c => c.pathname === '/audius/tracks/search').params,
+    { app_name: 'AL1S_CINEMA', query: 'R&B' });
   assert.equal(hit.artist, 'singer');
   assert.equal(hit.poster, '');
   const saved = await json('/streams', 201, admin('POST', { ...item, url: item.streamUrl }));
@@ -788,6 +836,203 @@ test('Audius trending and search cache results and save direct playback as remot
   assert.equal(saved.item.live, false);
   await restart();
   assert.deepEqual((await json('/library')).items.find(i => i.id === saved.item.id), saved.item);
+});
+
+test('track search ranks the current audio library first and deduplicates Simplified and Traditional results', async t => {
+  const { dir, dataFile, json, calls } = await musicFixture(t, {
+    '/deezer/search': { data: [
+      deezerTrack(1, '晴天', '周杰伦'), deezerTrack(2, '简单爱', '周杰伦'),
+      { ...deezerTrack(3, '稻香', '周杰伦'), album: { cover_medium: 'https://art.example/rice.jpg' } },
+      deezerTrack(4, '东风破', '周杰伦'),
+    ] },
+    '/itunes/search': { results: [
+      { ...itunesTrack(5, '东风破', '周杰伦'), artworkUrl100: 'https://art.example/100x100bb.jpg' },
+      itunesTrack(6, '七里香', '周杰伦'),
+    ] },
+    '/audius/tracks/search': { data: [
+      { id: 'jay1', title: '晴天', user: { name: '周杰伦' } },
+      { id: 'jay2', title: '簡單愛', user: { name: '周杰倫' } },
+    ] },
+  });
+  const name = '01. 晴天.flac';
+  const file = path.join(dir, name);
+  await writeFile(file, sample);
+  await writeFile(path.join(dir, '周杰伦 - MV.mp4'), sample);
+  const info = await stat(file);
+  const signature = info.size + ':' + info.mtimeMs;
+  const hash = createHash('sha256').update(name + '\0' + signature).digest('hex').slice(0, 32);
+  const probe = { signature, hash, probeVersion: 2, hasAudio: true, hasThumb: true, transcodeStatus: 'ready' };
+  await writeFile(dataFile, JSON.stringify({ vaultMeta: { [name]: { artist: '周杰倫', probe } }, remoteItems: [] }));
+  const local = (await json('/library')).items.find(i => i.kind === 'audio');
+  const route = '/discover/tracks?q=周杰伦';
+  const { items } = await json(route);
+  assert.deepEqual(items[0], { ...local, preview: false });
+  assert.deepEqual(items[0].variants.map(v => v.id), ['96k', '192k', 'original']);
+  assert.equal(items[0].poster, '/media-thumbs/' + hash + '.webp');
+  assert.deepEqual(items.slice(1).map(i => i.id).sort(), ['audius:jay2', 'deezer:3', 'itunes:5', 'itunes:6']);
+  assert.equal(items.find(i => i.id === 'audius:jay2').preview, false);
+  assert.equal(items.find(i => i.id === 'deezer:3').poster, 'https://art.example/rice.jpg');
+  assert.equal(items.find(i => i.id === 'itunes:6').category, '流行');
+  assert.ok(items.filter(i => i.provider === 'deezer' || i.provider === 'itunes').every(i => i.preview));
+  assert.deepEqual(calls.find(c => c.pathname === '/deezer/search').params, { q: '周杰伦', limit: '16' });
+  assert.deepEqual(calls.find(c => c.pathname === '/itunes/search').params,
+    { term: '周杰伦', country: 'cn', entity: 'song', limit: '16' });
+  assert.deepEqual(calls.find(c => c.pathname === '/audius/tracks/search').params,
+    { query: '周杰伦', app_name: 'AL1S_CINEMA' });
+
+  const { item: saved } = await json('/streams', 201, admin('POST', {
+    title: '稻香', artist: '周杰倫', url: 'https://library.example/rice.mp3',
+  }));
+  const refreshed = (await json(route)).items;
+  assert.deepEqual(refreshed.slice(0, 2).map(i => i.id).sort(), [saved.id, local.id].sort());
+  assert.deepEqual(refreshed.find(i => i.id === saved.id), { ...saved, preview: false });
+  assert.ok(!refreshed.some(i => i.id === 'deezer:3'));
+  assert.equal(calls.length, 3);
+});
+
+test('pop previews require HTTPS and rank exact matches ahead of unrelated full tracks', async t => {
+  const deezer = {
+    ...deezerTrack(7, '飛車', '羅大佑'),
+    album: { title: '首都', cover_big: 'https://art.example/7.jpg', cover_medium: 'https://art.example/7-small.jpg' },
+  };
+  const itunes = {
+    ...itunesTrack(8, '飞车', '歌手'), collectionName: '专辑', primaryGenreName: 'Mandopop',
+    artworkUrl100: 'https://art.example/100x100bb.jpg',
+  };
+  const { json } = await musicFixture(t, {
+    '/deezer/search': { data: [deezer, { id: 9, title: '飞车', preview: 'http://audio.example/9.mp3' }, { id: 10 }] },
+    '/itunes/search': { results: [itunes, { trackId: 11, trackName: '飞车', previewUrl: 'https://' }, { trackId: 12 }] },
+    '/audius/tracks/search': { data: [{ id: 'other', title: 'Another song' }] },
+  });
+  const { items } = await json('/discover/tracks?q=飞车');
+  assert.deepEqual(items.slice(0, 2).map(i => i.id), ['itunes:8', 'deezer:7']);
+  assert.ok(items.every(i => ['itunes:8', 'deezer:7', 'audius:other'].includes(i.id)));
+  const [apple, dz] = items;
+  assert.deepEqual(musicFields(apple), { title: '飞车', artist: '歌手', album: '专辑' });
+  assert.deepEqual(musicFields(dz), { title: '飛車', artist: '羅大佑', album: '首都' });
+  assert.equal(apple.category, 'Mandopop');
+  assert.equal(apple.poster, 'https://art.example/600x600bb.jpg');
+  assert.equal(dz.category, '流行');
+  assert.equal(dz.poster, deezer.album.cover_big);
+  for (const [item, provider, format, mimeType, bitrateKbps, url] of [
+    [apple, 'itunes', 'm4a', 'audio/mp4', 256, itunes.previewUrl],
+    [dz, 'deezer', 'mp3', 'audio/mpeg', 128, deezer.preview],
+  ]) {
+    assert.equal(item.provider, provider);
+    assert.equal(item.source, 'discover');
+    assert.equal(item.kind, 'audio');
+    assert.equal(item.format, format);
+    assert.equal(item.mimeType, mimeType);
+    assert.equal(item.preview, true);
+    assert.equal(item.streamUrl, url);
+    assert.equal(item.duration, 30);
+    assert.equal(item.live, false);
+    assert.equal(item.hasLyrics, false);
+    assert.equal(item.lyricsUrl, '');
+    assert.deepEqual(item.variants, [{ id: 'original', label: '试听', url, mimeType, bitrateKbps }]);
+  }
+});
+
+test('default browsing interleaves the Deezer chart and Audius trending tracks', async t => {
+  const { json, calls } = await musicFixture(t, {
+    '/deezer/chart/0/tracks': { data: [deezerTrack(1, 'Hit one', 'A'), deezerTrack(2, 'Hit two', 'B')] },
+    '/audius/tracks/trending': { data: [{ id: 'a', title: 'Indie one' }, { id: 'b', title: 'Indie two' }] },
+  });
+  const { items } = await json('/discover/tracks');
+  assert.deepEqual(items.map(i => i.provider), ['deezer', 'audius', 'deezer', 'audius']);
+  assert.deepEqual(items.map(i => i.preview), [true, false, true, false]);
+  assert.deepEqual(calls.find(c => c.pathname === '/deezer/chart/0/tracks').params, { limit: '14' });
+  assert.deepEqual(calls.find(c => c.pathname === '/audius/tracks/trending').params, { app_name: 'AL1S_CINEMA' });
+  assert.equal(calls.length, 2);
+  assert.deepEqual((await json('/discover/tracks?genre=热门')).items, items);
+});
+
+test('trending keeps the full version of a chart duplicate before applying the limit', async t => {
+  const { json } = await musicFixture(t, {
+    '/deezer/chart/0/tracks': { data: [
+      deezerTrack(1, '飞车', '罗大佑'),
+      { ...deezerTrack(2, 'Other', 'Group'), album: { cover_medium: 'https://art.example/medium.jpg' } },
+    ] },
+    '/audius/tracks/trending': { data: [
+      { id: 'first', title: 'Indie' },
+      { id: 'full', title: '飛車', user: { name: '羅大佑' } },
+    ] },
+  });
+  const { items } = await json('/discover/tracks?limit=3');
+  assert.deepEqual(items.map(i => i.id), ['audius:full', 'audius:first', 'deezer:2']);
+  assert.equal(items.at(-1).poster, 'https://art.example/medium.jpg');
+  assert.equal((await json('/discover/tracks?limit=1')).items[0].id, 'audius:full');
+});
+
+test('artist and title can be searched together across scripts and in either order', async t => {
+  const { dir, json } = await musicFixture(t, {
+    '/deezer/search': { data: [deezerTrack(9, '晴天', '周杰伦')] },
+    '/itunes/search': { results: [] },
+    '/audius/tracks/search': { data: [] },
+  });
+  const name = '周杰倫 - 晴天.flac';
+  await writeFile(path.join(dir, name), sample);
+  await writeFile(path.join(dir, '周杰倫 - 稻香.mp3'), sample);
+  for (const q of ['周杰伦 晴天', '晴天 - 周杰伦', '周杰倫晴天']) {
+    const { items } = await json('/discover/tracks?q=' + encodeURIComponent(q));
+    assert.deepEqual(items.map(i => i.id), ['vault:' + name]);
+  }
+});
+
+test('genre browsing searches the pop catalogs and supported Audius genres', async t => {
+  const { json, calls } = await musicFixture(t, {
+    '/deezer/search': { data: [deezerTrack(1, 'Hit', 'A')] },
+    '/itunes/search': { results: [itunesTrack(2, 'Another', 'B')] },
+    '/audius/tracks/trending': { data: [{ id: 'a', title: 'Indie' }] },
+  });
+  const pop = await json('/discover/tracks?genre=Pop');
+  assert.deepEqual(pop.items.map(i => i.provider).sort(), ['audius', 'deezer', 'itunes']);
+  assert.equal(calls.find(c => c.pathname === '/audius/tracks/trending').params.genre, 'Pop');
+  const chinese = await json('/discover/tracks?genre=华语');
+  assert.deepEqual(chinese.items.map(i => i.provider).sort(), ['deezer', 'itunes']);
+  assert.deepEqual(calls.filter(c => c.pathname === '/deezer/search').map(c => c.params.q), ['Pop', 'Mandopop']);
+  assert.deepEqual(calls.filter(c => c.pathname === '/itunes/search').map(c => c.params.term), ['Pop', '华语流行']);
+  assert.deepEqual((await json('/discover/tracks?genre=Mandopop')).items, chinese.items);
+});
+
+test('an iTunes outage keeps Deezer, Audius and matching local audio playable', async t => {
+  const { dir, json } = await musicFixture(t, {
+    '/itunes/search': 503,
+    '/deezer/search': { data: [deezerTrack(1, 'Flying', 'A')] },
+    '/audius/tracks/search': { data: [{ id: 'a', title: 'Flying High' }] },
+  });
+  await writeFile(path.join(dir, 'Flying Home.mp3'), sample);
+  const result = await json('/discover/tracks?q=Flying');
+  assert.equal(result.items[0].id, 'vault:Flying Home.mp3');
+  assert.deepEqual(result.items.slice(1).map(i => i.provider).sort(), ['audius', 'deezer']);
+  assert.notEqual(result.degraded, true);
+});
+
+test('an online outage still returns library matches by title, album and filename in either script', async t => {
+  const { dir, json } = await musicFixture(t);
+  const name = '錄音.flac';
+  await writeFile(path.join(dir, name), sample);
+  const id = 'vault:' + name;
+  await json('/items/' + encodeURIComponent(id), 200, admin('PATCH', { title: '飛車', album: '音乐' }));
+  for (const q of ['飞车', '音樂', '录音']) {
+    const result = await json('/discover/tracks?q=' + encodeURIComponent(q));
+    assert.equal(result.degraded, true);
+    assert.deepEqual(result.items.map(i => i.id), [id]);
+    assert.equal(result.items[0].preview, false);
+  }
+});
+
+test('an empty search is distinct from failed or malformed upstream responses', async t => {
+  const { json, calls } = await musicFixture(t, {
+    '/deezer/search': { error: { message: 'Unavailable' } },
+    '/audius/tracks/search': { data: null },
+    '/itunes/search': ({ term }) => term === 'Missing' ? { results: [] } : 503,
+  });
+  const empty = await json('/discover/tracks?q=Missing');
+  assert.deepEqual(empty.items, []);
+  assert.notEqual(empty.degraded, true);
+  assert.deepEqual(await json('/discover/tracks?q=Offline'), { ok: true, items: [], degraded: true });
+  assert.equal(calls.length, 6);
 });
 
 test('Radio Browser fails over, filters insecure and malformed URLs and recognizes live HLS', async t => {
@@ -823,10 +1068,12 @@ test('Radio Browser fails over, filters insecure and malformed URLs and recogniz
 });
 
 test('discovery outages degrade gracefully, retry on recovery and keep the 40 item limit', async t => {
-  const data = Array.from({ length: 45 }, (_, index) => ({ id: String(index) }));
+  const ids = Array.from({ length: 45 }, (_, index) => index + 1);
   let offline = true;
   const { json } = await musicFixture(t, {
-    '/audius/tracks/search': () => offline ? 503 : { data },
+    '/audius/tracks/search': () => offline ? 503 : { data: ids.map(id => ({ id, title: 'Song A' + id })) },
+    '/itunes/search': () => offline ? 503 : { results: ids.map(id => itunesTrack(id, 'Song I' + id, 'I')) },
+    '/deezer/search': () => offline ? 503 : { data: ids.map(id => deezerTrack(id, 'Song D' + id, 'D')) },
     '/bad/json/stations/search': 503,
     '/radio/json/stations/search': 503,
   });
@@ -837,7 +1084,12 @@ test('discovery outages degrade gracefully, retry on recovery and keep the 40 it
     assert.deepEqual(result.items, []);
   }
   offline = false;
-  assert.equal((await json(search)).items.length, 40);
+  const { items } = await json(search);
+  assert.equal(items.length, 40);
+  for (const [provider, max] of [['audius', 12], ['deezer', 16], ['itunes', 16]]) {
+    assert.ok(items.filter(i => i.provider === provider).length <= max);
+  }
+  assert.equal((await json('/discover/tracks?q=Song')).items.length, 24);
 });
 
 test('public lyrics search cleans numbered titles and prefers synced results near the track duration', async t => {
@@ -858,6 +1110,33 @@ test('public lyrics search cleans numbered titles and prefers synced results nea
   }
   assert.deepEqual(calls[0].params, { track_name: '飞车', artist_name: 'A', album_name: 'B', duration: '199' });
   assert.deepEqual(calls[1].params, { q: 'Song' });
+});
+
+test('LRCLIB retries a nonmatching Simplified search once in Traditional and keeps the lyric text', async t => {
+  const lyrics = '[00:01.00]測試';
+  const { request, calls } = await musicFixture(t, {
+    '/lrc/search': ({ q }) => q === '飛車 羅大佑'
+      ? [{ trackName: '飛車', artistName: '羅大佑', syncedLyrics: lyrics }]
+      : [{ trackName: '其他歌曲', artistName: '罗大佑', syncedLyrics: 'Wrong song' }],
+  });
+  const route = '/lyrics/search?title=01%20飞车&artist=罗大佑';
+  assert.equal(await (await request(route)).text(), lyrics);
+  assert.equal(await (await request(route)).text(), lyrics);
+  assert.deepEqual(calls.map(c => c.pathname), ['/lrc/get', '/lrc/search', '/lrc/search']);
+  assert.deepEqual(calls.slice(1).map(c => c.params.q), ['飞车 罗大佑', '飛車 羅大佑']);
+});
+
+test('LRCLIB prefers the original script on ties but an exact album outweighs that bonus', async t => {
+  const { request, calls } = await musicFixture(t, {
+    '/lrc/search': [
+      { trackName: '飛車', artistName: '羅大佑', albumName: '音樂', syncedLyrics: 'Traditional' },
+      { trackName: '飞车', artistName: '罗大佑', syncedLyrics: 'Simplified' },
+    ],
+  });
+  const route = '/lyrics/search?title=飞车&artist=罗大佑';
+  assert.equal(await (await request(route)).text(), 'Simplified');
+  assert.equal(await (await request(route + '&album=音乐')).text(), 'Traditional');
+  assert.deepEqual(calls.filter(c => c.pathname === '/lrc/search').map(c => c.params.q), ['飞车 罗大佑', '飞车 罗大佑']);
 });
 
 test('missing audio lyrics fall back to LRCLIB search and persist across restarts', async t => {
@@ -933,7 +1212,7 @@ test('metadata lookup merges, deduplicates and ranks same-title recordings by du
     releases: [{ id: 'release-id', title: 'Record', date: '2021-11-02' }],
   };
   const { json, calls, base } = await musicFixture(t, {
-    '/itunes/search': { results: [long, long] },
+    '/itunes/search': { results: [{ ...long, artworkUrl100: '' }, long] },
     '/mb/recording/': { recordings: [close] },
   });
   const lookup = () => json('/metadata/lookup', 200, admin('POST', { filename: '01 飞车.flac', duration: 200 }));
@@ -943,7 +1222,7 @@ test('metadata lookup merges, deduplicates and ranks same-title recordings by du
   assert.deepEqual(calls.find(c => c.pathname === '/itunes/search').params,
     { term: '飞车', entity: 'song', limit: '8', country: 'cn' });
   assert.deepEqual(calls.find(c => c.pathname === '/mb/recording/').params,
-    { query: '飞车', fmt: 'json', limit: '6' });
+    { query: '(recording:"飞车" OR recording:"飛車")', fmt: 'json', limit: '6' });
   assert.deepEqual(candidates.map(c => c.source), ['musicbrainz', 'itunes']);
   const [first, second] = candidates;
   assert.ok(first.score > second.score);
@@ -954,6 +1233,119 @@ test('metadata lookup merges, deduplicates and ranks same-title recordings by du
   assert.equal(second.durationSec, 413);
   assert.equal(second.poster, 'https://art.example/600x600bb.jpg');
   assert.equal(second.releaseYear, 2016);
+});
+
+test('01 飞车 at 261.7 seconds auto-matches the 262-second MusicBrainz recording 飛車', async t => {
+  const { json, calls } = await musicFixture(t, {
+    '/itunes/search': 503,
+    '/mb/recording/': { recordings: [{
+      title: '飛車', length: 262000, 'artist-credit': [{ name: '羅大佑' }],
+      releases: [{ title: '首都', date: '1992' }],
+    }] },
+  });
+  const { candidates: [top] } = await json('/metadata/lookup', 200, admin('POST', { title: '01 飞车', duration: 261.7 }));
+  assert.deepEqual(musicFields(top), { title: '飛車', artist: '羅大佑', album: '首都' });
+  assert.equal(top.source, 'musicbrainz');
+  assert.equal(top.releaseYear, 1992);
+  assert.equal(top.score, 80);
+  assert.equal(canAutoApply(top), true);
+  assert.equal(calls.length, 2);
+});
+
+test('metadata scoring distinguishes cross-script exact matches, original script and substrings', async t => {
+  const { json } = await musicFixture(t, {
+    '/itunes/search': { results: [
+      { trackName: '飛車', artistName: '羅大佑', collectionName: '音樂' },
+      { trackName: '飞车', artistName: '羅大佑', collectionName: 'A' },
+      { trackName: '飛車', artistName: '罗大佑', collectionName: 'B' },
+      { trackName: '飛車 (Live)', artistName: '羅大佑 & Friends', collectionName: '音樂精選' },
+    ] },
+    '/mb/recording/': { recordings: [] },
+  });
+  const body = { title: '飞车', artist: '罗大佑', album: '音乐' };
+  const { candidates } = await json('/metadata/lookup', 200, admin('POST', body));
+  assert.deepEqual(candidates.map(c => [c.album, c.score]), [
+    ['音樂', 50 + 24 + 9], ['A', 50 + 4 + 24], ['B', 50 + 24 + 2], ['音樂精選', 32 + 12 + 5],
+  ]);
+});
+
+test('canonical metadata duplicates prefer the query script in both directions even at 100 points', async t => {
+  const simple = { title: '飞车', artist: '罗大佑', album: '音乐' };
+  const traditional = { title: '飛車', artist: '羅大佑', album: '音樂' };
+  const { json, calls } = await musicFixture(t, {
+    '/itunes/search': { results: [
+      { trackName: simple.title, artistName: simple.artist, collectionName: simple.album, trackTimeMillis: 262000 },
+    ] },
+    '/mb/recording/': { recordings: [{
+      title: traditional.title, 'artist-credit': [{ name: traditional.artist }], length: 262000,
+      releases: [{ title: traditional.album, id: 'cover-id' }],
+    }] },
+  });
+  for (const song of [simple, traditional]) {
+    for (const duration of [0, 262]) {
+      const { candidates } = await json('/metadata/lookup', 200, admin('POST', { ...song, duration }));
+      assert.equal(candidates.length, 1);
+      assert.deepEqual(musicFields(candidates[0]), song);
+      assert.equal(candidates[0].score, duration ? 100 : 89);
+    }
+  }
+  assert.equal(calls.some(c => c.pathname === '/lrc/search'), false);
+  const queries = calls.filter(c => c.pathname === '/mb/recording/').map(c => c.params.query);
+  assert.equal(queries[0], '(recording:"飞车" OR recording:"飛車") AND (artist:"罗大佑" OR artist:"羅大佑")');
+  assert.ok(queries.includes('(recording:"飛車" OR recording:"飞车") AND (artist:"羅大佑" OR artist:"罗大佑")'));
+});
+
+test('a weak MusicBrainz hit for 晴天 triggers LRCLIB fallback even when iTunes is offline', async t => {
+  const { json, calls } = await musicFixture(t, {
+    '/itunes/search': 503,
+    '/mb/recording/': { recordings: [{ title: '周杰倫', 'artist-credit': [{ name: '周杰倫' }] }] },
+    '/lrc/search': ({ q }) => q === '晴天 周杰倫'
+      ? [{ trackName: '晴天', artistName: '周杰倫', albumName: '葉惠美', duration: 269 }] : [],
+  });
+  const body = { title: '晴天', artist: '周杰伦' };
+  const { candidates } = await json('/metadata/lookup', 200, admin('POST', body));
+  assert.deepEqual(candidates.map(c => c.source), ['lrclib', 'musicbrainz']);
+  assert.deepEqual(musicFields(candidates[0]), { title: '晴天', artist: '周杰倫', album: '葉惠美' });
+  assert.equal(canAutoApply(candidates[0]), true);
+  assert.equal(canAutoApply(candidates[1]), false);
+  assert.deepEqual(calls.filter(c => c.pathname === '/mb/recording/').map(c => c.params.query),
+    ['recording:"晴天" AND (artist:"周杰伦" OR artist:"周杰倫")']);
+  assert.deepEqual(calls.filter(c => c.pathname === '/lrc/search').map(c => c.params.q), ['晴天 周杰伦', '晴天 周杰倫']);
+});
+
+test('metadata keeps weak primary results when LRCLIB is unavailable', async t => {
+  const { json, calls } = await musicFixture(t, {
+    '/itunes/search': 503,
+    '/mb/recording/': { recordings: [{ title: '飛車' }] },
+    '/lrc/search': 503,
+  });
+  const { candidates } = await json('/metadata/lookup', 200, admin('POST', { title: '飞车' }));
+  assert.deepEqual(candidates.map(c => [c.source, c.title, c.score]), [['musicbrainz', '飛車', 50]]);
+  assert.equal(canAutoApply(candidates[0]), false);
+  assert.equal(calls.filter(c => c.pathname === '/lrc/search').length, 1);
+});
+
+test('LRCLIB metadata matches Chinese volume numbers and stops at the first successful search', async t => {
+  const { json, calls } = await musicFixture(t, {
+    '/itunes/search': { results: [] },
+    '/mb/recording/': { recordings: [] },
+    '/lrc/search': [{ trackName: '母親Ⅰ', artistName: '羅大佑', albumName: '首都' }],
+  });
+  const { candidates: [top] } = await json('/metadata/lookup', 200, admin('POST', { title: '母亲1', artist: '罗大佑' }));
+  assert.equal(top.title, '母親Ⅰ');
+  assert.equal(top.score, 74);
+  assert.equal(canAutoApply(top), true);
+  assert.deepEqual(calls.filter(c => c.pathname === '/lrc/search').map(c => c.params.q), ['母亲1 罗大佑']);
+});
+
+test('MusicBrainz quotes and escapes Lucene syntax inside each original field', async t => {
+  const { json, calls } = await musicFixture(t, {
+    '/itunes/search': { results: [] },
+    '/mb/recording/': { recordings: [] },
+  });
+  await json('/metadata/lookup', 200, admin('POST', { title: 'A/B "B": C + *', artist: 'Jane\\Doe' }));
+  assert.equal(calls.find(c => c.pathname === '/mb/recording/').params.query,
+    'recording:"A\\/B \\"B\\"\\: C \\+ \\*" AND artist:"Jane\\\\Doe"');
 });
 
 test('auto enrichment uses one available source, saves lyrics and protects local album art', async t => {

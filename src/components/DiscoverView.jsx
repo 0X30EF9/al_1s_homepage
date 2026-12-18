@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { fetchDiscoverRadio, fetchDiscoverTracks } from '../api/discoverApi';
+import { fetchDiscoverRadio, fetchDiscoverTracks, isLibraryTrack } from '../api/discoverApi';
 import { timecode } from '../utils/media';
 import Icon from './Icon';
 import TrackArt from './TrackArt';
 import '../styles/discover.css';
 
 const tracks = [
-  ['热门', ''], ['电子', 'Electronic'], ['Lo-Fi', 'lofi'], ['爵士', 'Jazz'],
+  ['热门', ''], ['华语', '华语'], ['电子', 'Electronic'], ['Lo-Fi', 'lofi'], ['爵士', 'Jazz'],
   ['古典', 'Classical'], ['氛围', 'Ambient'], ['摇滚', 'Rock'], ['流行', 'Pop'],
 ];
 const stations = [
@@ -88,11 +88,15 @@ function Collect({ item, saved, adminKey, onUnlock, onRefresh }) {
 }
 
 function Entry({ item, active, onPlay, featured, ...collect }) {
+  const local = isLibraryTrack(item);
+  const badge = local ? '曲库' : item.preview ? '试听' : '';
   const length = item.live ? 'LIVE' : item.duration > 0 ? timecode(item.duration) : '';
-  const stamp = length && <span className="discover-time">{length}</span>;
+  const stamp = (length || badge) && <span className="discover-time">
+    {badge && <span className="discover-badge">{badge}</span>}{length}
+  </span>;
   return <li className="discover-entry">
     <button className="discover-play" onClick={onPlay} aria-current={active}
-      aria-label={'播放 ' + item.title + ' ' + item.artist}>
+      aria-label={['播放', item.title, item.artist, badge].filter(Boolean).join(' ')}>
       <span className="discover-cover">
         <TrackArt item={item}/>
         <span className="discover-trigger"><Icon name="play" size={17}/></span>
@@ -104,7 +108,7 @@ function Entry({ item, active, onPlay, featured, ...collect }) {
       </span>
       {!featured && stamp}
     </button>
-    <Collect item={item} {...collect}/>
+    {!local && <Collect item={item} {...collect}/>}
   </li>;
 }
 

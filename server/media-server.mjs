@@ -188,8 +188,11 @@ export function createMediaServer(options = {}) {
         const result = await discover.lookupLyrics(query);
         return sendLyrics(res, result?.text);
       }
-      const search = route === '/api/discover/tracks' ? discover.searchAudius : discover.searchRadio;
-      return json(res, 200, { ok: true, ...await search(query) });
+      if (route === '/api/discover/radio') return json(res, 200, { ok: true, ...await discover.searchRadio(query) });
+      const localItems = query.q?.trim()
+        ? (await library.scan()).items.filter(item => item.kind === 'audio') : [];
+      const result = await discover.searchTracks({ ...query, localItems });
+      return json(res, 200, { ok: true, ...result });
     }
     if (method === 'GET' && ['/api/health', '/api/library', '/api/system/status'].includes(route)) {
       const listing = await library.scan();
