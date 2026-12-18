@@ -216,6 +216,18 @@ function year(date) {
   return Number(text(date).match(/^\d{4}/)?.[0]) || 0;
 }
 
+function lrclibCandidate(row) {
+  return {
+    source: 'lrclib',
+    title: text(row?.trackName || row?.name),
+    artist: text(row?.artistName),
+    album: text(row?.albumName),
+    durationSec: Math.round(number(row?.duration)),
+    poster: '',
+    releaseYear: 0,
+  };
+}
+
 function itunesCandidate(track) {
   const art = nonEmpty(track.artworkUrl100).replace(/^http:\/\//i, 'https://')
     .replace(/100x100bb\.\w+(?=[?#]|$)/i, '600x600bb.jpg');
@@ -335,13 +347,26 @@ export function createDiscover(options = {}) {
     return data.results.slice(0, 8).filter(Boolean).map(itunesCandidate);
   }
 
+  async function lrclibMeta(term) {
+    const params = new URLSearchParams({ q: term });
+    const rows = await getJson(bases.lrclibBase + '/search?' + params, true);
+    return (Array.isArray(rows) ? rows : []).slice(0, 12).filter(Boolean).map(lrclibCandidate);
+  }
+
   async function lookupMetadata(input = {}) {
     const song = songQuery(input);
     const term = [song.title, song.artist, song.album].filter(Boolean).join(' ');
     if (!term) return [];
     return cached('metadata:' + JSON.stringify(song), async () => {
       const results = await Promise.allSettled([itunes(term), recordings(term)]);
-      const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+      let candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+      if (!candidates.length) {
+        try {
+          candidates = await lrclibMeta(term);
+        } catch {
+          if (results.some(result => result.status === 'rejected')) throw new Error('Metadata sources unavailable');
+        }
+      }
       if (!candidates.length && results.some(result => result.status === 'rejected')) {
         throw new Error('Metadata sources unavailable');
       }
