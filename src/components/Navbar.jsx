@@ -1,20 +1,19 @@
 import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 
-const LINKS = [
-  { id: 'product', label: '产品' },
-  { id: 'teleop', label: '遥操作' },
-  { id: 'api', label: 'API' },
-  { id: 'showcase', label: '案例' },
+const NAV_ITEMS = [
+  { id: 'workbench', label: '在线实验台' },
+  { id: 'teleop-demo', label: '遥操作实录' },
+  { id: 'projects', label: '工程履历' },
+  { id: 'ops', label: '工作空间' },
 ];
 
-export default function Navbar() {
+export default function Navbar({ onOpenTool }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState('');
+  const [active, setActive] = useState('workbench');
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
+    const onScroll = () => setScrolled(window.scrollY > 18);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -27,76 +26,98 @@ export default function Navbar() {
           if (entry.isIntersecting) setActive(entry.target.id);
         });
       },
-      { rootMargin: '-40% 0px -55% 0px' }
+      { rootMargin: '-35% 0px -55% 0px' }
     );
-    LINKS.forEach((l) => {
-      const el = document.getElementById(l.id);
+    NAV_ITEMS.forEach((item) => {
+      const el = document.getElementById(item.id);
       if (el) obs.observe(el);
     });
     return () => obs.disconnect();
   }, []);
 
-  const go = (id) => {
+  const jumpTo = (id) => {
     setOpen(false);
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (
     <header className={`site-header${scrolled ? ' scrolled' : ''}`}>
-      <nav className="nav container">
-        <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
-          <span className="brand-mark">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2L19 19M19 5l-2.8 2.8M7.8 16.2L5 19" strokeLinecap="round" />
+      <nav className="nav container" aria-label="主导航">
+        <a
+          className="brand"
+          href="#top"
+          onClick={(e) => {
+            e.preventDefault();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        >
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+              <path d="M5 18L12 5l7 13h-3.6L12 11.4 8.6 18H5z" fill="currentColor" />
+              <circle cx="12" cy="17.5" r="2" fill="#10b981" />
             </svg>
           </span>
-          <span className="brand-name">LinkBot<em>AI</em></span>
+          <span className="brand-name">
+            AL-1S<em>.LAB</em>
+          </span>
         </a>
-        <ul className="nav-links" id="navLinks">
-          {LINKS.map((l) => (
-            <li key={l.id}>
+
+        <ul className="nav-links">
+          {NAV_ITEMS.map((item) => (
+            <li key={item.id}>
               <a
-                className={`nav-link${active === l.id ? ' active' : ''}`}
-                onClick={(e) => { e.preventDefault(); go(l.id); }}
+                href={`#${item.id}`}
+                className={`nav-link${active === item.id ? ' active' : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  jumpTo(item.id);
+                }}
               >
-                {l.label}
+                {item.label}
               </a>
             </li>
           ))}
         </ul>
-        <div className="nav-cta">
-          <a className="btn btn-primary btn-sm" onClick={(e) => { e.preventDefault(); go('cta'); }}>
-            立即体验
+
+        <div className="nav-actions">
+          <a className="btn btn-ghost btn-sm" href="./documents/resume.pdf" target="_blank" rel="noopener noreferrer">
+            简历 PDF
           </a>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenTool}>
+            打开实验台
+          </button>
           <button
+            type="button"
             className={`nav-toggle${open ? ' open' : ''}`}
             onClick={() => setOpen((v) => !v)}
-            aria-label="切换菜单"
+            aria-label="切换导航菜单"
             aria-expanded={open}
           >
-            <span /><span /><span />
+            <span />
+            <span />
+            <span />
           </button>
         </div>
       </nav>
-      <AnimatePresence>
-        {open && (
-          <motion.ul
-            className="nav-links-mobile"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
-          >
-            {LINKS.map((l) => (
-              <li key={l.id}>
-                <a className="nav-link" onClick={(e) => { e.preventDefault(); go(l.id); }}>
-                  {l.label}
-                </a>
-              </li>
-            ))}
-          </motion.ul>
-        )}
-      </AnimatePresence>
+
+      {open && (
+        <ul className="nav-links-mobile">
+          {NAV_ITEMS.map((item) => (
+            <li key={item.id}>
+              <a
+                href={`#${item.id}`}
+                className="nav-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  jumpTo(item.id);
+                }}
+              >
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </header>
   );
 }

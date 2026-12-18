@@ -1,77 +1,100 @@
-import { motion } from 'framer-motion';
-import useTyping from '../hooks/useTyping.js';
-import Counter from './Counter.jsx';
-
-const ROLES = [
-  '实时遥操作 · 毫秒级低延迟',
-  '机器人控制 API · REST + WebSocket',
-  'VR 位姿映射 · 运动学解算',
-  '一控多机 · 云端协同',
+const QUICK_TOOLS = [
+  { id: 'orientation', icon: '◈', title: '四元数 3D 姿态台', sub: 'Euler / Quat / R3×3' },
+  { id: 'kinematics', icon: '◎', title: '机械臂 IK 沙盒', sub: '解析逆解 · 轨迹回放' },
+  { id: 'pid', icon: '∿', title: 'PID 阶跃示波器', sub: 'RK4 仿真 · C++ 导出' },
+  { id: 'protocol', icon: '⌗', title: '协议 CRC / 寄存器', sub: 'Modbus · IEEE-754 · 32b' },
 ];
 
-const METRICS = [
-  { to: 6, label: 'ms 端到端延迟' },
-  { to: 99, label: '.9% 可用性' },
-  { to: 3, label: '+ 倍调试效率' },
-];
+const CORE_TAGS = ['C++17', 'ROS2 Humble', 'VR 6DoF 遥操作', 'Nav2 / MPPI', 'FAST-LIO2', 'Linux BSP', 'STM32 / FreeRTOS'];
 
-const container = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.12, delayChildren: 0.1 } },
-};
-
-const item = {
-  hidden: { opacity: 0, y: 34 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.8, ease: [0.2, 0.7, 0.2, 1] } },
-};
-
-export default function Hero() {
-  const typed = useTyping(ROLES);
-
+export default function Hero({ activeTool, onSelectTool }) {
   return (
-    <section className="hero" id="home">
-      <div className="container hero-inner">
-        <motion.div variants={container} initial="hidden" animate="show">
-          <motion.p variants={item} className="hero-eyebrow">
-            <span className="dot" />正在构建 · 具身智能基础设施
-          </motion.p>
-
-          <motion.h1 variants={item} className="hero-title">
-            让机器人
+    <section className="hero" id="top">
+      <div className="container hero-layout">
+        <div className="hero-main">
+          <p className="hero-eyebrow">
+            <span className="status-led" />
+            AL-1S.TOP · 具身智能与嵌入式在线实验台
+          </p>
+          <h1 className="hero-title">
+            把调试台搬进浏览器
             <br />
-            像你的<span className="gradient-text">手</span>一样听话
-          </motion.h1>
+            <span className="accent-text">零延迟</span> 机器人工程工具集
+          </h1>
+          <p className="hero-desc">
+            告别空壳宣传页。这里是 <strong>AL-1S</strong> 的个人工程工作台——集成日常高频使用的
+            <strong>四元数 3D 姿态解算</strong>、<strong>机械臂逆运动学仿真</strong>、
+            <strong>PID 闭环调参</strong>与<strong>串口/CAN 协议 CRC 解码</strong>，全部本地实时计算，同时收录真实工程实录与服务器调试入口。
+          </p>
 
-          <motion.div variants={item} className="hero-sub">
-            <span className="mono">&gt;</span>
-            <span>{typed}</span>
-            <span className="caret" />
-          </motion.div>
-
-          <motion.p variants={item} className="hero-desc">
-            LinkBot AI 是一套面向具身智能的遥操作与机器人控制云平台：
-            毫秒级低延迟位姿映射、跨端实时操控、开箱即用的控制 API，
-            让任何人在任何地方都能驱动机器人。
-          </motion.p>
-
-          <motion.div variants={item} className="hero-actions">
-            <a href="#cta" className="btn btn-primary">
-              免费开始 <span className="btn-arrow">→</span>
-            </a>
-            <a href="#api" className="btn btn-ghost">
-              查看 API <span className="btn-arrow">→</span>
-            </a>
-          </motion.div>
-
-          <motion.ul variants={item} className="hero-metrics">
-            {METRICS.map((m) => (
-              <li key={m.label}>
-                <Counter to={m.to} />
-                <span className="metric-label">{m.label}</span>
-              </li>
+          <div className="quick-launch-grid" role="list" aria-label="快捷启动实验台工具">
+            {QUICK_TOOLS.map((tool) => (
+              <button
+                key={tool.id}
+                type="button"
+                className={`quick-launch-card${activeTool === tool.id ? ' active' : ''}`}
+                onClick={() => onSelectTool(tool.id)}
+              >
+                <span className="ql-icon" aria-hidden="true">{tool.icon}</span>
+                <span className="ql-text">
+                  <strong>{tool.title}</strong>
+                  <span>{tool.sub}</span>
+                </span>
+                <span className="ql-arrow" aria-hidden="true">→</span>
+              </button>
             ))}
-          </motion.ul>
-        </motion.div>
+          </div>
+        </div>
+
+        <aside className="profile-card" aria-label="工程师信息卡">
+          <div className="profile-head">
+            <img src="./images/avatar.jpg" alt="AL-1S 头像" className="profile-avatar" />
+            <div>
+              <div className="profile-name">
+                董正阳 <span className="mono-tag">AL-1S</span>
+              </div>
+              <p className="profile-role">机器人与嵌入式软件工程师</p>
+              <p className="profile-org">具身智能 · 底层系统 / 遥操作 / ROS2</p>
+            </div>
+          </div>
+
+          <div className="profile-tags">
+            {CORE_TAGS.map((tag) => (
+              <span key={tag} className="tech-pill">
+                {tag}
+              </span>
+            ))}
+          </div>
+
+          <div className="profile-highlights">
+            <div>
+              <strong>VR 6DoF</strong>
+              <span>机械臂实时遥操作落地</span>
+            </div>
+            <div>
+              <strong>i.MX93 / Orin</strong>
+              <span>多核 SoC 与边缘端部署</span>
+            </div>
+            <div>
+              <strong>+35%</strong>
+              <span>MPPI 窄道导航通过率</span>
+            </div>
+          </div>
+
+          <div className="profile-links">
+            <a className="btn btn-primary btn-sm" href="./documents/resume.pdf" target="_blank" rel="noopener noreferrer">
+              查看完整简历 (PDF)
+            </a>
+            <a
+              className="btn btn-ghost btn-sm"
+              href="https://github.com/0X30EF9"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub ↗
+            </a>
+          </div>
+        </aside>
       </div>
     </section>
   );

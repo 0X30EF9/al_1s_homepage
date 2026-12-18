@@ -2,12 +2,19 @@ export default function Footer() {
   return (
     <footer className="site-footer">
       <div className="container footer-inner">
-        <span className="footer-brand">LinkBot<em>AI</em></span>
-        <p className="footer-copy">© 2026 LinkBot AI · 具身智能遥操作云平台</p>
+        <div className="footer-left">
+          <span className="footer-brand">
+            AL-1S<em>.LAB</em>
+          </span>
+          <span className="footer-sep">·</span>
+          <p className="footer-copy">al-1s.top · 机器人与嵌入式在线工程实验台</p>
+        </div>
         <ul className="footer-links">
-          <li><a href="#product">产品</a></li>
-          <li><a href="#api">API</a></li>
-          <li><a href="mailto:hello@linkbot.ai">联系</a></li>
+          <li><a href="#workbench">实验台</a></li>
+          <li><a href="#teleop-demo">遥操作实录</a></li>
+          <li><a href="#projects">履历</a></li>
+          <li><a href="./documents/resume.pdf" target="_blank" rel="noopener noreferrer">简历</a></li>
+          <li><a href="https://github.com/0X30EF9" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         </ul>
       </div>
     </footer>
